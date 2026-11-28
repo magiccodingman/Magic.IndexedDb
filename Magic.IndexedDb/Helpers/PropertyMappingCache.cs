@@ -256,15 +256,17 @@ public static class PropertyMappingCache
         HashSet<Type> complexTypes = new();
         Stack<Type> typeStack = new();
 
-        // Initial population of the stack
-        foreach (var property in properties)
+        void VisitProperty(PropertyInfo property)
         {
-            if (IsComplexType(property.PropertyType))
-            {
-                typeStack.Push(property.PropertyType);
-                complexTypes.Add(property.PropertyType);
-            }
+            // A non-null nullable value boxes as its underlying type. Discovering
+            // the wrapper would require constructor metadata that trimming may omit.
+            var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            if (IsComplexType(type) && complexTypes.Add(type))
+                typeStack.Push(type);
         }
+
+        foreach (var property in properties)
+            VisitProperty(property);
 
         // Process all nested complex types
         while (typeStack.Count > 0)
@@ -273,13 +275,7 @@ public static class PropertyMappingCache
             var nestedProperties = currentType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
 
             foreach (var nestedProperty in nestedProperties)
-            {
-                if (IsComplexType(nestedProperty.PropertyType) && !complexTypes.Contains(nestedProperty.PropertyType))
-                {
-                    complexTypes.Add(nestedProperty.PropertyType);
-                    typeStack.Push(nestedProperty.PropertyType);
-                }
-            }
+                VisitProperty(nestedProperty);
         }
 
         return complexTypes;
