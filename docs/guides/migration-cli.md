@@ -12,7 +12,7 @@ a NuGet package does not increment a database revision.
 
 ## Installation and the first schema
 
-The tool requires the .NET 10 runtime. Building a C# exporter also requires its
+The tool requires the .NET 11 runtime. Building a C# exporter also requires its
 selected SDK and target framework. After the package is published to your feed,
 pin the version in a repository tool manifest:
 
@@ -62,7 +62,7 @@ runtime package. It must be executable and opt in with this property:
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <MagicIndexedDbDesignTime>true</MagicIndexedDbDesignTime>
@@ -104,7 +104,7 @@ Use `--framework` when the exporter multi-targets, and `--configuration` when
 conditional compilation changes the model:
 
 ```sh
-magicdb schema export --project tools/App.Schema/App.Schema.csproj --framework net10.0 --configuration Release --output artifacts/current-schema.json
+magicdb schema export --project tools/App.Schema/App.Schema.csproj --framework net11.0 --configuration Release --output artifacts/current-schema.json
 ```
 
 A directory is accepted only when it contains exactly one `.csproj`. Solutions and

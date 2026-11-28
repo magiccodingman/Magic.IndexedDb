@@ -60,7 +60,7 @@ internal static class SchemaSource
         if (framework is null)
         {
             framework = properties["TargetFramework"]?.GetValue<string>();
-            if (string.IsNullOrWhiteSpace(framework)) throw new CliException("MAGDB4403", "The exporter multi-targets. Select one target with --framework (for example net10.0).", 4);
+            if (string.IsNullOrWhiteSpace(framework)) throw new CliException("MAGDB4403", "The exporter multi-targets. Select one target with --framework (for example net11.0).", 4);
         }
         var build = await RunProcessAsync(DotnetHost(), ["build", project, "--configuration", configuration, "--framework", framework,
             "--nologo", "--verbosity", "quiet", "-p:GeneratePackageOnBuild=false"], workingDirectory, cancellationToken);

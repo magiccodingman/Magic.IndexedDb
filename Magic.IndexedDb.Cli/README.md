@@ -1,6 +1,6 @@
 # Magic.IndexedDb.Cli
 
-`magicdb` is the separately packaged .NET 10 tool for Magic IndexedDB 3.0.
+`magicdb` is the separately packaged .NET 11 tool for Magic IndexedDB 4.
 It exports models, scaffolds reviewed migration history, validates it, and publishes
 static browser assets. It never connects to or rewrites customers' browser data.
 
