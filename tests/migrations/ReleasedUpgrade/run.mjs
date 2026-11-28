@@ -9,7 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const directory = path.resolve(process.argv[2] ?? 'artifacts/released-upgrade');
-const driver = path.resolve(process.argv[3] ?? 'tests/migrations/BrowserDriver/bin/Release/net10.0/.playwright/package/index.mjs');
+const driver = path.resolve(process.argv[3] ?? 'tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs');
 const browserName = process.argv[4] ?? 'chromium';
 const build = JSON.parse(await readFile(path.join(directory, 'build.json'), 'utf8'));
 const buildMode = process.argv[5] ?? (build.modes.length === 1 ? build.modes[0] : 'trimmed');

@@ -1,24 +1,24 @@
 # Migration CLI
 
 `Magic.IndexedDb.Cli` is the independently packaged .NET tool for Magic IndexedDB
-3.0. Its command is `magicdb`. The CLI discovers a persisted model, keeps reviewed
+4. Its command is `magicdb`. The CLI discovers a persisted model, keeps reviewed
 migration source in Git, validates the complete retained history, and publishes a
 static migration package. The browser engine consumes that package without loading
 C# or contacting a migration API.
 
-The package version starts at `3.0.0`. The portable document protocol is
+The portable document protocol is
 version `1`; application schema revisions are separate positive integers. Updating
 a NuGet package does not increment a database revision.
 
 ## Installation and the first schema
 
-The tool requires the .NET 10 runtime. Building a C# exporter also requires its
+The tool requires the .NET 11 runtime. Building a C# exporter also requires its
 selected SDK and target framework. After the package is published to your feed,
 pin the version in a repository tool manifest:
 
 ```sh
 dotnet new tool-manifest
-dotnet tool install Magic.IndexedDb.Cli --version 3.0.0
+dotnet tool install Magic.IndexedDb.Cli --version 4.0.0
 dotnet tool run magicdb -- --help
 ```
 
@@ -26,7 +26,7 @@ For a local checkout, pack and install the actual tool without publishing it:
 
 ```sh
 dotnet pack Magic.IndexedDb.Cli/Magic.IndexedDb.Cli.csproj -c Release -o artifacts/packages
-dotnet tool install Magic.IndexedDb.Cli --version 3.0.0 --add-source artifacts/packages
+dotnet tool install Magic.IndexedDb.Cli --version 4.0.0 --add-source artifacts/packages
 ```
 
 The examples below use `magicdb` as shorthand. With a local tool manifest, use
@@ -62,14 +62,14 @@ runtime package. It must be executable and opt in with this property:
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <MagicIndexedDbDesignTime>true</MagicIndexedDbDesignTime>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/App.Models/App.Models.csproj" />
-    <PackageReference Include="Magic.IndexedDb" Version="3.0.0" />
+    <PackageReference Include="Magic.IndexedDb" Version="4.0.0" />
   </ItemGroup>
 </Project>
 ```
@@ -104,7 +104,7 @@ Use `--framework` when the exporter multi-targets, and `--configuration` when
 conditional compilation changes the model:
 
 ```sh
-magicdb schema export --project tools/App.Schema/App.Schema.csproj --framework net10.0 --configuration Release --output artifacts/current-schema.json
+magicdb schema export --project tools/App.Schema/App.Schema.csproj --framework net11.0 --configuration Release --output artifacts/current-schema.json
 ```
 
 A directory is accepted only when it contains exactly one `.csproj`. Solutions and

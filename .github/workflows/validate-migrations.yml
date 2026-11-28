@@ -48,10 +48,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up .NET 10
+      - name: Set up .NET 11
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Set up Node.js 24
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -105,10 +105,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up .NET 10
+      - name: Set up .NET 11
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Set up Node.js 24
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -126,11 +126,11 @@ jobs:
 
       - name: Install browser and Linux dependencies
         if: ${{ runner.os == 'Linux' }}
-        run: node tests/migrations/BrowserDriver/bin/Release/net10.0/.playwright/package/cli.js install --with-deps ${{ matrix.browser }}
+        run: node tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/cli.js install --with-deps ${{ matrix.browser }}
 
       - name: Install browser on macOS
         if: ${{ runner.os == 'macOS' }}
-        run: node tests/migrations/BrowserDriver/bin/Release/net10.0/.playwright/package/cli.js install ${{ matrix.browser }}
+        run: node tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/cli.js install ${{ matrix.browser }}
 
       - name: Verify the original MIT v1 compatibility engine
         working-directory: tests/migrations/fixtures/recovery-v1
@@ -143,7 +143,7 @@ jobs:
         run: >-
           node tests/migrations/run.mjs
           ${{ matrix.browser }}
-          tests/migrations/BrowserDriver/bin/Release/net10.0/.playwright/package/index.mjs
+          tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs
           artifacts/migration-browser/${{ matrix.browser }}-${{ runner.os }}
 
       - name: Upload complete migration evidence
@@ -166,7 +166,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
@@ -219,7 +219,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
@@ -235,7 +235,7 @@ jobs:
           mkdir -p artifacts/released-upgrade
           tar -C artifacts/released-upgrade -xzf artifacts/released-upgrade.tar.gz
           dotnet build tests/migrations/BrowserDriver/BrowserDriver.csproj -c Release
-          driver=tests/migrations/BrowserDriver/bin/Release/net10.0/.playwright/package
+          driver=tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package
           if [[ "$RUNNER_PLATFORM" == Linux ]]; then
             node "$driver/cli.js" install --with-deps "$BROWSER"
           else
@@ -247,7 +247,7 @@ jobs:
           BROWSER: ${{ matrix.browser }}
         run: |
           set -o pipefail
-          driver=tests/migrations/BrowserDriver/bin/Release/net10.0/.playwright/package/index.mjs
+          driver=tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs
           fixture=artifacts/released-upgrade
           status=0
           for mode in trimmed aot; do

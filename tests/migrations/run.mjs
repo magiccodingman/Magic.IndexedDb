@@ -24,7 +24,7 @@ if (cliFixture !== null) {
     }
 }
 if (!['chromium', 'firefox', 'webkit'].includes(browserName)) throw new Error('Choose chromium, firefox, or webkit.');
-const playwrightEntry = path.resolve(process.argv[3] ?? 'E2eTest/bin/Release/net10.0/.playwright/package/index.mjs');
+const playwrightEntry = path.resolve(process.argv[3] ?? 'E2eTest/bin/Release/net11.0/.playwright/package/index.mjs');
 const output = path.resolve(process.argv[4] ?? `artifacts/migration-browser/${browserName}`);
 const assets = new Map();
 const requests = [];

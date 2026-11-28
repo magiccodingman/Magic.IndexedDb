@@ -71,7 +71,7 @@ This feels familiar to LINQ users without pretending IndexedDB behaves like SQL 
 
 ## Requirements
 
-The current codebase targets .NET 10. Managed migrations require IndexedDB, Web Crypto, and the Web Locks API in a secure browser context.
+Magic IndexedDB 4 targets .NET 11. For .NET 10 applications, use version 3.1.0 of both packages. Managed migrations require IndexedDB, Web Crypto, and the Web Locks API in a secure browser context.
 
 The current package supports Blazor WebAssembly and Blazor applications using JavaScript interop over SignalR. Browser storage behavior and quota remain controlled by the user's browser.
 

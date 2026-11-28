@@ -1,6 +1,6 @@
 # Installation
 
-Magic IndexedDB 2 targets .NET 10 and runs in Blazor applications in the browser. If your application still targets .NET 8, use an earlier compatible package.
+Magic IndexedDB 4 targets .NET 11 and runs in Blazor applications in the browser. For .NET 10, use version 3.1.0.
 
 ## Install the package
 

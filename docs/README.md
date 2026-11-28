@@ -2,7 +2,7 @@
 
 Magic IndexedDB is a typed IndexedDB library for Blazor with a LINQ-style query API. It translates supported C# predicates into browser queries, uses indexes when possible, and falls back to cursor filtering when necessary.
 
-The current version targets .NET 10. If your application still targets .NET 8, use an earlier compatible package.
+Magic IndexedDB 4 targets .NET 11. For .NET 10, use version 3.1.0.
 
 Magic does not load an entire table into .NET just to apply a filter. Query planning and filtering happen in the browser, close to IndexedDB. This is especially useful for compound indexes, larger datasets, pagination, and predicates that combine `&&` and `||`.
 
