@@ -2,7 +2,7 @@
 // node E2eTest/benchmarks/encryption-envelope.mjs
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { chromium } from "../bin/Release/net10.0/.playwright/package/index.mjs";
+import { chromium } from "../bin/Release/net11.0/.playwright/package/index.mjs";
 
 const moduleSource = await readFile(new URL(
     "../../Magic.IndexedDb/wwwroot/utilities/encryptionEnvelope.js", import.meta.url));

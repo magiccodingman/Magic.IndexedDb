@@ -24,7 +24,7 @@ Build the test project before installing Playwright:
 
 ```bash
 dotnet build E2eTest/E2eTest.csproj --configuration Release
-pwsh E2eTest/bin/Release/net10.0/playwright.ps1 install --with-deps chromium firefox webkit
+pwsh E2eTest/bin/Release/net11.0/playwright.ps1 install --with-deps chromium firefox webkit
 ```
 
 Then run the suite in any browser you need:
@@ -90,7 +90,7 @@ To reproduce with .NET's `wasm-tools` workload and Python 3 installed:
 ```bash
 dotnet publish NumericWasmTest/NumericWasmTest.csproj -c Release -p:RunAOTCompilation=true -o artifacts/numeric-wasm
 dotnet build E2eTest/E2eTest.csproj -c Release
-node E2eTest/bin/Release/net10.0/.playwright/package/cli.js install --with-deps chromium
+node E2eTest/bin/Release/net11.0/.playwright/package/cli.js install --with-deps chromium
 node .github/scripts/test-numeric-wasm.mjs
 ```
 

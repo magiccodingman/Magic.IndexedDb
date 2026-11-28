@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const wwwroot = path.resolve(process.argv[2] ?? 'artifacts/numeric-wasm/wwwroot');
-const playwrightEntry = path.resolve(process.argv[3] ?? 'E2eTest/bin/Release/net10.0/.playwright/package/index.mjs');
+const playwrightEntry = path.resolve(process.argv[3] ?? 'E2eTest/bin/Release/net11.0/.playwright/package/index.mjs');
 const outputDirectory = path.resolve(process.argv[4] ?? 'artifacts/numeric-wasm-results');
 const expectedScenarios = [
     'RoundTripAndStream',

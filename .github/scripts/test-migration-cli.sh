@@ -76,9 +76,9 @@ node tests/migrations/author-protected-transition.mjs "$magicdb" "$scratch_root/
 # Real installed-package -> MSBuild-selected project SDK -> isolated exporter ->
 # shared runtime schema resolver. No application assembly is loaded by the tool.
 "$magicdb" databases list --project tests/MigrationCliConsumer/MigrationCliConsumer.csproj \
-  --framework net10.0 --configuration Release --json > "$artifact_root/consumer-list.json"
+  --framework net11.0 --configuration Release --json > "$artifact_root/consumer-list.json"
 "$magicdb" schema export --project tests/MigrationCliConsumer/MigrationCliConsumer.csproj \
-  --framework net10.0 --configuration Release --output "$artifact_root/consumer-model.json" --json > "$artifact_root/consumer-export.json"
+  --framework net11.0 --configuration Release --output "$artifact_root/consumer-model.json" --json > "$artifact_root/consumer-export.json"
 "$magicdb" migrations add Initial --schema "$artifact_root/consumer-model.json" \
   --directory "$artifact_root/consumer" --json > "$artifact_root/consumer-add.json"
 "$magicdb" migrations validate --project tests/MigrationCliConsumer/MigrationCliConsumer.csproj \
@@ -95,7 +95,7 @@ fi
 
 dotnet build tests/Magic.IndexedDb.Cli.ContractTests/Magic.IndexedDb.Cli.ContractTests.csproj \
   --configuration Release > "$artifact_root/contract-build.log" 2>&1
-dotnet tests/Magic.IndexedDb.Cli.ContractTests/bin/Release/net10.0/Magic.IndexedDb.Cli.ContractTests.dll \
+dotnet tests/Magic.IndexedDb.Cli.ContractTests/bin/Release/net11.0/Magic.IndexedDb.Cli.ContractTests.dll \
   > "$artifact_root/contract-results.json"
 
 node --input-type=module - "$artifact_root" <<'JS'

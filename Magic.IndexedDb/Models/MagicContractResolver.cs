@@ -69,10 +69,12 @@ internal class MagicContractResolver<T> : JsonConverter<T>
             for (var index = 0; index < parameters.Length; index++)
             {
                 var parameter = parameters[index];
-                if (parameter.Name != null && propertyValues.TryGetValue(parameter.Name, out var value))
+                var name = parameter.Name ?? throw new MagicConstructorException(
+                    $"Cannot materialize '{type.FullName}' because a constructor parameter name is unavailable. Preserve the constructor metadata or use a custom JSON converter.");
+                if (propertyValues.TryGetValue(name, out var value))
                 {
                     constructorArgs[index] = value;
-                    propertyValues.Remove(parameter.Name);
+                    propertyValues.Remove(name);
                 }
                 else if (parameter.HasDefaultValue)
                 {

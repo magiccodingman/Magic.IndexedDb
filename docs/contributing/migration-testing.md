@@ -12,8 +12,8 @@ repository root:
 
 ```bash
 dotnet build tests/migrations/BrowserDriver/BrowserDriver.csproj --configuration Release
-node tests/migrations/BrowserDriver/bin/Release/net10.0/.playwright/package/cli.js install --with-deps chromium
-node tests/migrations/run.mjs chromium tests/migrations/BrowserDriver/bin/Release/net10.0/.playwright/package/index.mjs
+node tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/cli.js install --with-deps chromium
+node tests/migrations/run.mjs chromium tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs
 ```
 
 Use `firefox` or `webkit` in both commands for another engine. macOS does not need
@@ -61,7 +61,7 @@ browser behavior.
 ```bash
 bash .github/scripts/test-migration-cli.sh
 MAGIC_CLI_FIXTURE=artifacts/migration-cli/published/cli-fixture/manifest.json \
-  node tests/migrations/run.mjs chromium tests/migrations/BrowserDriver/bin/Release/net10.0/.playwright/package/index.mjs
+  node tests/migrations/run.mjs chromium tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs
 ```
 
 The script packs and installs the actual `Magic.IndexedDb.Cli` nupkg into a clean
@@ -86,12 +86,12 @@ repository root. Choose a new output directory for each build.
 MAGIC_UPGRADE_AOT=both bash tests/migrations/ReleasedUpgrade/build.sh artifacts/released-upgrade
 for mode in trimmed aot; do
   MAGIC_UPGRADE_REQUIRE_ALL=1 node tests/migrations/ReleasedUpgrade/run.mjs artifacts/released-upgrade \
-    tests/migrations/BrowserDriver/bin/Release/net10.0/.playwright/package/index.mjs chromium "$mode"
+    tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs chromium "$mode"
 done
 ```
 
 Use `firefox` or `webkit` on supported platforms. The historical binaries run
-in a .NET 10 fixture host. Build both modes with `MAGIC_UPGRADE_AOT=both`, or
+in a .NET 11 fixture host. Build both modes with `MAGIC_UPGRADE_AOT=both`, or
 select `false` for trimmed and `true` for AOT. For a short local probe, supply
 specific historical versions after the output path and omit
 `MAGIC_UPGRADE_REQUIRE_ALL`. The package versions for the locally packed runtime

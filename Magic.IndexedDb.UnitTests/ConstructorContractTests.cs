@@ -58,6 +58,16 @@ public sealed class ConstructorContractTests
     }
 
     [TestMethod]
+    public void NestedNullableQueryCondition_UsesUnderlyingMetadata()
+    {
+        var properties = typeof(Magic.IndexedDb.LinqTranslation.Models.FilterNode).GetProperties();
+        var nested = PropertyMappingCache.GetAllNestedComplexTypes(properties).ToArray();
+
+        CollectionAssert.AreEquivalent(
+            new[] { typeof(Magic.IndexedDb.Models.UniversalOperations.FilterCondition) }, nested);
+    }
+
+    [TestMethod]
     public void MultipleMagicConstructors_FailWithAnActionableError()
     {
         var exception = Assert.ThrowsExactly<MagicConstructorException>(() =>

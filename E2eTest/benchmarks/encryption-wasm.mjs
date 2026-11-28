@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
-import { chromium, firefox, webkit } from "../bin/Release/net10.0/.playwright/package/index.mjs";
+import { chromium, firefox, webkit } from "../bin/Release/net11.0/.playwright/package/index.mjs";
 
 const root = path.resolve(process.argv[2]);
 const engine = process.argv[3] ?? "chromium";
