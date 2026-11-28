@@ -6,7 +6,7 @@ static browser assets. It never connects to or rewrites customers' browser data.
 
 ```sh
 dotnet new tool-manifest
-dotnet tool install --local Magic.IndexedDb.Cli --version 3.0.0
+dotnet tool install --local Magic.IndexedDb.Cli --version 4.0.0
 dotnet tool run magicdb -- --help
 ```
 
