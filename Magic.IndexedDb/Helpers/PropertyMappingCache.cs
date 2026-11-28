@@ -43,7 +43,10 @@ public struct SearchPropEntry
             var parameters = Constructor!.GetParameters();
             for (int i = 0; i < parameters.Length; i++)
             {
-                ConstructorParameterMappings[parameters[i].Name!] = i;
+                // Serialization only needs the properties. Trimmed constructors
+                // can still be visible to reflection without parameter names.
+                if (parameters[i].Name is { } name)
+                    ConstructorParameterMappings[name] = i;
             }
         }
 
