@@ -128,16 +128,6 @@
             table, oldFence, row => row.Generation) == MagicConditionalMutationResult.Applied, "The fence could not advance itself.");
         Require(await table.InsertProtectedIfCurrentAsync(new RotationRow { Id = 4, Secret = "Stale generation" },
             table, oldFence, row => row.Generation) == MagicConditionalMutationResult.Conflict, "The retired generation inserted a record.");
-        var references = await database.Query<ReferenceRow>();
-        var reference = new ReferenceRow { Id = 1, Target = "document" };
-        Require(await new MagicProtectedBatch().ExpectToken(table, oldFence, row => row.Generation)
-            .Insert(references, reference).CommitAsync() == MagicConditionalMutationResult.Conflict,
-            "A retired fence allowed a batch insert.");
-        Require(await new MagicProtectedBatch().ExpectToken(table, advancedFence, row => row.Generation)
-            .Insert(references, reference).CommitAsync() == MagicConditionalMutationResult.Applied,
-            "The cross-store batch insert failed.");
-        Require((await references.ToListAsync()).Single().Target == "document",
-            "The protected batch failed to persist the typed value.");
         var ready = await context.KeyRotation.GetKeyRotationStatusAsync(records);
         Require(ready.Phase == MagicKeyRotationPhase.NotStarted && ready.ReadsAllowed && ready.WritesAllowed &&
             !ready.RetirementReady, "A ready vault reported incorrect availability before its first rotation.");
@@ -188,6 +178,16 @@
         table = await database.Query<RotationRow>();
         var rows = await table.ToListAsync();
         Require(rows.Count == 3 && rows.All(row => row.Secret == "Document " + row.Id), "Rotation changed typed data.");
+        var references = await database.Query<ReferenceRow>();
+        var reference = new ReferenceRow { Id = 1, Target = "document" };
+        Require(await new MagicProtectedBatch().ExpectToken(table, oldFence, row => row.Generation)
+            .Insert(references, reference).CommitAsync() == MagicConditionalMutationResult.Conflict,
+            "A retired fence allowed a batch insert.");
+        Require(await new MagicProtectedBatch().ExpectToken(table, advancedFence, row => row.Generation)
+            .Insert(references, reference).CommitAsync() == MagicConditionalMutationResult.Applied,
+            "The cross-store batch insert failed.");
+        Require((await references.ToListAsync()).Single().Target == "document",
+            "The protected batch failed to persist the typed value.");
         await Contexts.DeactivateAsync();
     }
 
