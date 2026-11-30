@@ -377,14 +377,17 @@ class ProtectedTable {
         const rows = [];
         const tables = new Map();
         for (const { table, key, member, expected, operation, replacement } of entries) {
-            if (!table.managed || table.db !== this.db)
+            if (!table.managed || table.db !== this.db ||
+                (table.policy.exposed === null && table.policy.fields.size === 0))
                 throw unsupported("Conditions require one protected managed database.");
             if (member !== null) {
                 validateMember(member);
+                if (table.isPublic(member))
+                    throw unsupported("Batch tokens must be encrypted persisted members.");
                 if (typeof expected !== "string" && !Number.isSafeInteger(expected))
                     throw unsupported("Expected tokens must be strings or safe integers.");
             }
-            if (!(operation === "check" ||
+            if (!((operation === "check" && replacement === null) ||
                 (operation === "insert" && member === null && replacement !== null) ||
                 (operation === "replace" && member !== null && replacement !== null) ||
                 (operation === "delete" && member !== null && replacement === null)))

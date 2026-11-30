@@ -167,8 +167,8 @@ before relying on it for eviction.
 
 One batch accepts up to 32 distinct rows and 2 MiB of serialized arguments.
 Specify each store and primary key once, including rows used only as guards.
-Use direct persisted string tokens or tokens that encode as JavaScript safe
-integers. Magic checks tokens against authenticated records and compares their
+Use direct encrypted members as tokens. Their values must encode as strings
+or JavaScript safe integers. Magic authenticates those values and compares the
 stored snapshots again inside a single read-write transaction. If a guard fails,
 the result is `Conflict`. Storage, authorization, and format errors are failures,
 and the browser rolls back an aborted transaction.

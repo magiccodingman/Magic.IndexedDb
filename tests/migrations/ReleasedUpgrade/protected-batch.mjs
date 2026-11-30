@@ -77,6 +77,14 @@ export async function exerciseProtectedBatch(context, origin) {
         }
     }
 
+    const insert = entry(references, 98, 'insert', null, null, { Id: 98, Target: 'Must not commit' });
+    await assert.rejects(() => commit(tabA, [epoch, epoch, insert]), /Represent each store and primary key once/);
+    await assert.rejects(() => commit(tabA, [entry(documents, 100, 'check', 'Id', 100), insert]),
+        /Batch tokens must be encrypted/);
+    assert.equal(await commit(tabA, [entry(documents, 100, 'check', 'Generation', 8), insert]), false);
+    assert.equal(await commit(tabA, [entry(documents, 1, 'check'), insert]), false);
+    assert.ok(!await read(tabA, references, 98));
+
     const aborted = await tabA.evaluate(async ({ route, documents, references, epoch }) => {
         const original = IDBObjectStore.prototype.add;
         let staged = false;
