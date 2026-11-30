@@ -141,3 +141,42 @@ Full trimming still requires the app to preserve persisted model members used
 through reflection. Root the relevant model types in the application linker
 descriptor and mark infrastructure-only properties with `[MagicNotMapped]` so
 the exporter and runtime agree on the persisted schema.
+
+### Conditional batches across protected stores
+
+Starting with Magic IndexedDB 4.1, use `MagicProtectedBatch` for coordinated changes inside one unlocked, managed
+database. Each entry addresses an exact primary key. Query filters and ordering do
+not participate. Guard-only entries use `ExpectAbsent` or `ExpectToken`. Insert
+implies an absence guard. Replace and delete require a token guard on the target.
+
+```csharp
+var result = await new MagicProtectedBatch()
+    .ExpectToken(documents, expectedDocument, row => row.Revision)
+    .ExpectToken(epochs, expectedEpoch, row => row.Generation)
+    .Insert(references, newReference)
+    .Replace(referenceStates, expectedState, row => row.Revision, updatedState)
+    .CommitAsync(cancellationToken);
+```
+
+The example assumes that every writer updates the authoritative reference state
+with its reference mutation. An eviction can guard the epoch and delete both
+the document and its zero-reference state in one batch. Build the new batch from
+fresh state after a conflict. Change tokens on every logical replacement and each new incarnation of a reused
+key. Existing writers that bypass the reference state must be fenced
+before relying on it for eviction.
+
+One batch accepts up to 32 distinct rows and 2 MiB of serialized arguments.
+Specify each store and primary key once, including rows used only as guards.
+Use direct encrypted members as tokens. Their values must encode as strings
+or JavaScript safe integers. Magic authenticates those values and compares the
+stored snapshots again inside a single read-write transaction. If a guard fails,
+the result is `Conflict`. Storage, authorization, and format errors are failures,
+and the browser rolls back an aborted transaction.
+
+The batch snapshots its arguments as entries are added. Use a new builder for
+each attempt. Protected data is processed in browser memory before opening the
+write transaction. Larger batches hold more snapshots and ciphertext in memory
+and lock more stores for longer. Keep each batch scoped to one logical change.
+Cancellation of the .NET wait does not establish that a previously dispatched
+browser transaction aborted. Re-read the affected rows and reconcile whether that exact operation committed
+before retrying.

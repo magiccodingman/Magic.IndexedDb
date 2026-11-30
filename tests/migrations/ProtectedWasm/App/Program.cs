@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<ProtectedFixture.App>("#app");
 builder.Services.AddMagicBlazorDB(BlazorInteropMode.WASM, false,
-    [typeof(ProtectedRow), typeof(RotationRow)], [typeof(ProtectedRepository)]);
+    [typeof(ProtectedRow), typeof(RotationRow), typeof(ReferenceRow)], [typeof(ProtectedRepository)]);
 builder.Services.AddMagicIndexedDbEncryption<FixtureKeys>(_ =>
     [new MagicEncryptionOptions("protected-wasm", "published-account", "fixture-key")
         { PhysicalDatabaseName = ProtectedRepository.PhysicalName }]);
