@@ -178,6 +178,16 @@
         table = await database.Query<RotationRow>();
         var rows = await table.ToListAsync();
         Require(rows.Count == 3 && rows.All(row => row.Secret == "Document " + row.Id), "Rotation changed typed data.");
+        var references = await database.Query<ReferenceRow>();
+        var reference = new ReferenceRow { Id = 1, Target = "document" };
+        Require(await new MagicProtectedBatch().ExpectToken(table, oldFence, row => row.Generation)
+            .Insert(references, reference).CommitAsync() == MagicConditionalMutationResult.Conflict,
+            "A retired fence allowed a batch insert.");
+        Require(await new MagicProtectedBatch().ExpectToken(table, advancedFence, row => row.Generation)
+            .Insert(references, reference).CommitAsync() == MagicConditionalMutationResult.Applied,
+            "The cross-store batch insert failed.");
+        Require((await references.ToListAsync()).Single().Target == "document",
+            "The protected batch failed to persist the typed value.");
         await Contexts.DeactivateAsync();
     }
 

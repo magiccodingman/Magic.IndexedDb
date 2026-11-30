@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { exerciseProtectedBatch } from './protected-batch.mjs';
 import { platform, release, arch, version as osVersion } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -106,7 +107,7 @@ async function load(context, query = '') {
 
 const results = [];
 const cutoverCases = versions.includes('2.0.7') ? ['uncooperative-v2-writer', 'cooperative-v2-bridge'] : [];
-const expected = versions.length + cutoverCases.length + 2 + (versions.includes('2.0.7') ? 2 : 0);
+const expected = versions.length + cutoverCases.length + 3 + (versions.includes('2.0.7') ? 2 : 0);
 
 async function runCase(name, action) {
     const result = { name, state: 'failed' };
@@ -279,6 +280,11 @@ try {
             assert.equal(fenced, true, 'A still-loaded released protected writer must be fenced.');
             assert.deepEqual((await snapshot(current, physical)).data.records.keys, [1, 2, 3]);
         }
+    });
+
+    await runCase('atomic-protected-batches-in-two-tabs', async context => {
+        deployment = buildMode + '/protected';
+        await exerciseProtectedBatch(context, origin);
     });
 
     if (versions.includes('2.0.7')) for (const legacyProtected of [false, true]) {

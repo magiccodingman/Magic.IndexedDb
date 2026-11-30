@@ -105,7 +105,7 @@ public static class MagicEncryptedQueryExtensions
         return applied ? MagicConditionalMutationResult.Applied : MagicConditionalMutationResult.Conflict;
     }
 
-    private static System.Text.Json.Nodes.JsonObject KeyOf<T>(T item, JsonElement serialized) where T : class
+    internal static System.Text.Json.Nodes.JsonObject KeyOf<T>(T item, JsonElement serialized) where T : class
     {
         var key = new System.Text.Json.Nodes.JsonObject();
         foreach (var part in AttributeHelpers.GetPrimaryKeys(item))
@@ -113,7 +113,7 @@ public static class MagicEncryptedQueryExtensions
         return key;
     }
 
-    private static MagicPropertyEntry MappedMember<T, TValue>(Expression<Func<T, TValue>> member)
+    internal static MagicPropertyEntry MappedMember<T, TValue>(Expression<Func<T, TValue>> member)
     {
         ArgumentNullException.ThrowIfNull(member);
         if (member.Body is not MemberExpression { Member: PropertyInfo property } access ||

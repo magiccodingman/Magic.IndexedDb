@@ -383,6 +383,10 @@ internal class IndexedDbManager
             new TypedArgument<string>(workspaceStore), new TypedArgument<JsonElement>(payload.RootElement.Clone()));
     }
 
+    internal Task<bool> ConditionalProtectedBatchAsync(string database, JsonElement entries, CancellationToken token) =>
+        Invocation(database).CallJsAsync<bool>(Cache.MagicDbJsImportPath, "conditionalProtectedBatch", token,
+            new TypedArgument<string>(Route(database)), new TypedArgument<JsonElement>(entries));
+
     internal async Task DeleteAsync<T>(T item, string dbName, CancellationToken cancellationToken = default) where T : class
     {
         string schemaName = SchemaHelper.GetTableName<T>();
