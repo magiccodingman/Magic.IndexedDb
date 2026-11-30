@@ -144,7 +144,7 @@ the exporter and runtime agree on the persisted schema.
 
 ### Conditional batches across protected stores
 
-Use `MagicProtectedBatch` for coordinated changes inside one unlocked, managed
+Starting with Magic IndexedDB 4.1, use `MagicProtectedBatch` for coordinated changes inside one unlocked, managed
 database. Each entry addresses an exact primary key. Query filters and ordering do
 not participate. Guard-only entries use `ExpectAbsent` or `ExpectToken`. Insert
 implies an absence guard. Replace and delete require a token guard on the target.
