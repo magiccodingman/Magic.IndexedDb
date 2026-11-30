@@ -372,6 +372,69 @@ class ProtectedTable {
         });
     }
 
+    conditionalBatch(entries) {
+        const unsupported = message => new Error(`MAGIC_CONDITIONAL_WRITE_UNSUPPORTED: ${message}`);
+        const rows = [];
+        const tables = new Map();
+        for (const { table, key, member, expected, operation, replacement } of entries) {
+            if (!table.managed || table.db !== this.db)
+                throw unsupported("Conditions require one protected managed database.");
+            if (member !== null) {
+                validateMember(member);
+                if (typeof expected !== "string" && !Number.isSafeInteger(expected))
+                    throw unsupported("Expected tokens must be strings or safe integers.");
+            }
+            if (!(operation === "check" ||
+                (operation === "insert" && member === null && replacement !== null) ||
+                (operation === "replace" && member !== null && replacement !== null) ||
+                (operation === "delete" && member !== null && replacement === null)))
+                throw unsupported("The mutation requires a matching target guard.");
+            const primaryKey = table.key(key);
+            indexedDB.cmp(primaryKey, primaryKey);
+            if (rows.some(row => row.table.table.name === table.table.name &&
+                indexedDB.cmp(row.primaryKey, primaryKey) === 0))
+                throw unsupported("Represent each store and primary key once.");
+            if (replacement !== null && indexedDB.cmp(primaryKey, table.key(replacement)) !== 0)
+                throw unsupported("A replacement must retain the primary key.");
+            rows.push({ table, primaryKey, member, expected, operation, replacement });
+            if (table.table.name !== this.table.name) tables.set(table.table.name, table.table);
+        }
+        if (!rows.some(row => row.operation !== "check"))
+            throw unsupported("A batch requires a mutation.");
+
+        return this.access(async (keys, assertCurrent) => {
+            await this.assertPolicy(true);
+            for (const row of rows) {
+                assertCurrent();
+                row.snapshot = await row.table.table.get(row.primaryKey);
+                if (row.member === null) {
+                    if (row.snapshot !== undefined) return false;
+                } else {
+                    if (row.snapshot === undefined) return false;
+                    const opened = await row.table.openStoredRecord(row.snapshot, row.primaryKey, keys);
+                    if (!Object.hasOwn(opened, row.member) || opened[row.member] !== row.expected) return false;
+                }
+                if (row.replacement !== null) {
+                    row.sealed = await sealRecord(row.replacement, row.table.policy, keys.key, keys.keyId,
+                        row.table.context(row.primaryKey));
+                }
+            }
+            assertCurrent();
+            return this.fencedWrite(async () => {
+                for (const row of rows) {
+                    if (!sameStoredValue(row.snapshot, await row.table.table.get(row.primaryKey))) return false;
+                }
+                assertCurrent();
+                for (const row of rows) {
+                    if (row.operation === "insert") await row.table.table.add(row.sealed);
+                    else if (row.operation === "replace") await row.table.table.put(row.sealed);
+                    else if (row.operation === "delete") await row.table.table.delete(row.primaryKey);
+                }
+                return true;
+            }, assertCurrent, [...tables.values()]);
+        });
+    }
+
     async patch(primaryKey, changes) {
         const names = Object.keys(changes);
         for (const name of names) validateMember(name);

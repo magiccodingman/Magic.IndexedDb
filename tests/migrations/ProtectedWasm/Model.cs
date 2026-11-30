@@ -42,3 +42,16 @@ public sealed class RotationRow : MagicTableTool<RotationRow>, IMagicTable<Prote
     public int Generation { get; set; }
     public string Secret { get; set; } = "";
 }
+
+[MagicEncryptRecord(nameof(Id))]
+public sealed class ReferenceRow : MagicTableTool<ReferenceRow>, IMagicTable<ProtectedRepository>
+{
+    [MagicNotMapped]
+    public ProtectedRepository Databases { get; } = new();
+    public IndexedDbSet GetDefaultDatabase() => ProtectedRepository.RotationRecords;
+    public string GetTableName() => "references";
+    public IMagicCompoundKey GetKeys() => CreatePrimaryKey(row => row.Id, false);
+    public List<IMagicCompoundIndex> GetCompoundIndexes() => [];
+    public int Id { get; set; }
+    public string Target { get; set; } = "";
+}

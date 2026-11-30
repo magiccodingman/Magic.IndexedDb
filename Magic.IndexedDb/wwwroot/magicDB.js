@@ -628,6 +628,17 @@ export function conditionalProtectedMutation(name, store, workspaceStore, { reco
     return table.conditionalMutation(record, revision, workspace, generation, replacement);
 }
 
+export function conditionalProtectedBatch(name, entries) {
+    if (!Array.isArray(entries) || entries.length < 1 || entries.length > 32)
+        throw new Error("MAGIC_CONDITIONAL_WRITE_UNSUPPORTED: Expected 1 to 32 batch rows.");
+    const rows = entries.map(entry => {
+        const table = protectedTable(name, entry.store);
+        if (!table) throw new Error("MAGIC_CONDITIONAL_WRITE_UNSUPPORTED: Protected tables are required.");
+        return { ...entry, table };
+    });
+    return rows[0].table.conditionalBatch(rows);
+}
+
 export function patchPublicRecord(name, store, key, changes) {
     const table = protectedTable(name, store);
     if (!table) throw new Error("A public patch requires a protected table.");

@@ -2,5 +2,6 @@
   <assembly fullname="App">
     <type fullname="ProtectedRow" preserve="all" />
     <type fullname="RotationRow" preserve="all" />
+    <type fullname="ReferenceRow" preserve="all" />
   </assembly>
 </linker>
