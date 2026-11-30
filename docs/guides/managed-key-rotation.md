@@ -161,8 +161,8 @@ var result = await new MagicProtectedBatch()
 The example assumes that every writer updates the authoritative reference state
 with its reference mutation. An eviction can guard the epoch and delete both
 the document and its zero-reference state in one batch. Build the new batch from
-fresh state after a conflict. If a key can be reused, use a fresh token for each
-incarnation. Existing writers that bypass the reference state must be fenced
+fresh state after a conflict. Change tokens on every logical replacement and each new incarnation of a reused
+key. Existing writers that bypass the reference state must be fenced
 before relying on it for eviction.
 
 One batch accepts up to 32 distinct rows and 2 MiB of serialized arguments.
@@ -178,4 +178,5 @@ each attempt. Protected data is processed in browser memory before opening the
 write transaction. Larger batches hold more snapshots and ciphertext in memory
 and lock more stores for longer. Keep each batch scoped to one logical change.
 Cancellation of the .NET wait does not establish that a previously dispatched
-browser transaction aborted. Re-read the affected state if the outcome is unclear.
+browser transaction aborted. Re-read the affected rows and reconcile whether that exact operation committed
+before retrying.

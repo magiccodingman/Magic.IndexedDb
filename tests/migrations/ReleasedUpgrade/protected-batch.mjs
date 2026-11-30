@@ -85,6 +85,33 @@ export async function exerciseProtectedBatch(context, origin) {
     assert.equal(await commit(tabA, [entry(documents, 1, 'check'), insert]), false);
     assert.ok(!await read(tabA, references, 98));
 
+    // Pause at sealing the new reference, after the epoch snapshot was
+    // authenticated and before the first tab can open its write transaction.
+    await tabA.evaluate(() => {
+        const original = SubtleCrypto.prototype.encrypt;
+        let resume;
+        const resumed = new Promise(resolve => { resume = resolve; });
+        let markPaused;
+        window.batchPaused = new Promise(resolve => { markPaused = resolve; });
+        window.resumeBatch = resume;
+        SubtleCrypto.prototype.encrypt = async function (...args) {
+            SubtleCrypto.prototype.encrypt = original;
+            markPaused();
+            await resumed;
+            return original.apply(this, args);
+        };
+    });
+    const racing = commit(tabA, [epoch, insert]);
+    try {
+        await tabA.evaluate(() => batchPaused);
+        assert.equal(await commit(tabB, [entry(documents, 100, 'replace', 'Generation', 7,
+            { Id: 100, Revision: 2, Generation: 8, Secret: 'New epoch' })]), true);
+    } finally {
+        await tabA.evaluate(() => resumeBatch());
+    }
+    assert.equal(await racing, false, 'A guard changed after authentication and before native commit.');
+    assert.ok(!await read(tabA, references, 98), 'The stale snapshot must leave zero writes.');
+
     const aborted = await tabA.evaluate(async ({ route, documents, references, epoch }) => {
         const original = IDBObjectStore.prototype.add;
         let staged = false;
@@ -112,7 +139,7 @@ export async function exerciseProtectedBatch(context, origin) {
         } finally {
             IDBObjectStore.prototype.add = original;
         }
-    }, { route, documents, references, epoch });
+    }, { route, documents, references, epoch: { ...epoch, expected: 8 } });
     assert.equal(aborted, true, 'The native transaction must abort after staging its final write.');
     await tabA.close();
     await tabB.close();
