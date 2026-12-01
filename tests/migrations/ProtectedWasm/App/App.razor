@@ -188,6 +188,20 @@
             "The cross-store batch insert failed.");
         Require((await references.ToListAsync()).Single().Target == "document",
             "The protected batch failed to persist the typed value.");
+        foreach (var (id, size) in new[] { (20, 400 * 1024), (21, 400 * 1024), (22, 2800 * 1024) })
+        {
+            var secret = new string((char)('a' + id - 20), size);
+            Require(await table.InsertProtectedIfCurrentAsync(new RotationRow { Id = id, Secret = secret },
+                table, advancedFence, row => row.Generation) == MagicConditionalMutationResult.Applied,
+                "The guarded setup for the protected terminal read failed.");
+            var first = await table.FirstOrDefaultAsync(row => row.Id == id);
+            var last = await table.LastOrDefaultAsync(row => row.Id == id);
+            Require(first?.Id == id && first.Secret == secret && last?.Id == id && last.Secret == secret,
+                "Indexed terminal reads did not round-trip the protected record.");
+        }
+        Require(await table.FirstOrDefaultAsync(row => row.Id == -1) is null &&
+            await table.LastOrDefaultAsync(row => row.Id == -1) is null,
+            "An absent indexed key did not return the default value.");
         await Contexts.DeactivateAsync();
     }
 
