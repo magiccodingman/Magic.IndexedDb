@@ -1759,10 +1759,60 @@ test('rotation checkpoints preserve compound keys across protected and public st
         indexedKeys: ids.map(id => ['catalog', id]), publicRow: { id: 1, label: 'Public configuration' }, oldKeyRejected: true });
 });
 
+test('indexed first and last start their requests inside the native read transaction', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+        const { default: Dexie } = await import('/engine/dexie/dexie.js');
+        const { magicQueryAsync } = await import('/engine/magicLinqToIndexedDb.js');
+        const db = new Dexie('indexed-terminal-transaction');
+        db.version(1).stores({ records: 'id, category' });
+        await db.open();
+        try {
+            const table = db.table('records');
+            await table.bulkAdd([{ id: 1, category: 7 }, { id: 2, category: 7 }]);
+            const prototype = Object.getPrototypeOf(table.toCollection());
+            let terminalCalls = 0;
+            for (const method of ['first', 'last']) {
+                const execute = prototype[method];
+                prototype[method] = function (...args) {
+                    terminalCalls++;
+                    if (!Dexie.currentTransaction) {
+                        // Let a request started prematurely resolve on a later task.
+                        // An unrelated empty read transaction cannot stay alive for it.
+                        return execute.apply(this, args).then(async row => {
+                            await new Promise(resolve => setTimeout(resolve, 20));
+                            return row;
+                        });
+                    }
+                    return execute.apply(this, args);
+                };
+            }
+            const query = async (property, value, additionFunction) => {
+                const before = terminalCalls;
+                const rows = await magicQueryAsync(db, table, {
+                    nodeType: 1, condition: { property, operation: 'Equal', value }
+                }, [{ additionFunction, intValue: 0 }]);
+                if (terminalCalls === before) throw new Error("The query did not use the indexed terminal path.");
+                return rows.map(row => row.id);
+            };
+            return {
+                first: await query('category', 7, 'first'),
+                last: await query('category', 7, 'last'),
+                present: await query('id', 2, 'first'),
+                missing: await query('id', 3, 'last')
+            };
+        } catch (error) {
+            throw new Error(`${error.name}: ${error.message}`);
+        } finally {
+            db.close();
+        }
+    });
+    assert.deepEqual(result, { first: [1], last: [2], present: [2], missing: [] });
+});
+
 registerProtectedEngineTests({ test, schema, bundle, copy, inspect, read, loadPage, recoveryPackage,
     appendRevision, jsonAsset, assets, cliFixture, getOrigin: () => origin });
 registerProtectedRegistrationTests({ test, schema, bundle, jsonAsset, copy, registrationStore, inspect, appendRevision, assets });
-const expectedScenarioCount = (cliFixture ? 143 : 139) + (process.env.MAGIC_ROTATION_BENCHMARK === "1" ? 9 : 0);
+const expectedScenarioCount = (cliFixture ? 144 : 140) + (process.env.MAGIC_ROTATION_BENCHMARK === "1" ? 9 : 0);
 assert.equal(tests.length, expectedScenarioCount, 'Unexpected migration scenario count.');
 
 if (listOnly) {
