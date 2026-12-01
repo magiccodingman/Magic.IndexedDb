@@ -1786,16 +1786,19 @@ test('indexed first and last start their requests inside the native read transac
                     return execute.apply(this, args);
                 };
             }
-            const query = async (property, value, additionFunction) =>
-                (await magicQueryAsync(db, table, {
+            const query = async (property, value, additionFunction) => {
+                const before = terminalCalls;
+                const rows = await magicQueryAsync(db, table, {
                     nodeType: 1, condition: { property, operation: 'Equal', value }
-                }, [{ additionFunction, intValue: 0 }])).map(row => row.id);
+                }, [{ additionFunction, intValue: 0 }]);
+                if (terminalCalls === before) throw new Error("The query did not use the indexed terminal path.");
+                return rows.map(row => row.id);
+            };
             return {
                 first: await query('category', 7, 'first'),
                 last: await query('category', 7, 'last'),
                 present: await query('id', 2, 'first'),
-                missing: await query('id', 3, 'last'),
-                terminalCalls
+                missing: await query('id', 3, 'last')
             };
         } catch (error) {
             throw new Error(`${error.name}: ${error.message}`);
@@ -1803,7 +1806,7 @@ test('indexed first and last start their requests inside the native read transac
             db.close();
         }
     });
-    assert.deepEqual(result, { first: [1], last: [2], present: [2], missing: [], terminalCalls: 4 });
+    assert.deepEqual(result, { first: [1], last: [2], present: [2], missing: [] });
 });
 
 registerProtectedEngineTests({ test, schema, bundle, copy, inspect, read, loadPage, recoveryPackage,
