@@ -242,18 +242,15 @@ async function runIndexedQueries(db, table, universalQueries,
         return await table.toArray();
     }
 
-    let queries = [];
-
-    for (let query of universalQueries) {
-        const coverage = coveredIndex(table, query, queryAdditions, projection);
-        queries.push({ q: runIndexedQuery(table, query, queryAdditions, Boolean(coverage)), coverage });
-    }
-
-    let finalResults = [];
+    const finalResults = [];
 
     await Promise.all(
-        queries.map(async ({ q, coverage }) => {
-            await db.transaction('r', table, async () => {
+        universalQueries.map(query => {
+            const coverage = coveredIndex(table, query, queryAdditions, projection);
+            return db.transaction('r', table, async () => {
+                // First and Last start their IndexedDB request immediately.
+                // Create that request in the transaction that awaits it.
+                const q = runIndexedQuery(table, query, queryAdditions, Boolean(coverage));
                 if (coverage && !(q instanceof Promise)) {
                     await q.eachKey((key, cursor) => {
                         const pk = cursor.primaryKey;
