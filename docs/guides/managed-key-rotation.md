@@ -181,7 +181,7 @@ Cancellation of the .NET wait does not establish that a previously dispatched
 browser transaction aborted. Re-read the affected rows and reconcile whether that exact operation committed
 before retrying.
 
-The two-guard overload of `InsertProtectedIfCurrentAsync` handles a single
+Starting with Magic IndexedDB 4.2, the two-guard overload of `InsertProtectedIfCurrentAsync` handles a single
 large insert guarded by two distinct rows in the same unlocked managed
 database. Both token members must be encrypted. The transaction checks both
 snapshots and target-key absence together. The overload uses the ordinary
