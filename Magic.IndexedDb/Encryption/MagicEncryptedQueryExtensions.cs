@@ -83,6 +83,24 @@ public static class MagicEncryptedQueryExtensions
         MutateIfCurrent<T, TWorkspace, object, TGeneration>(source, record, record, null, workspace, expectedWorkspace,
             generation, cancellationToken);
 
+    /// <summary>Inserts at an unused key if two distinct protected rows still have their expected encrypted tokens.</summary>
+    public static Task<MagicConditionalMutationResult> InsertProtectedIfCurrentAsync<
+        T, TFirstGuard, TFirstToken, TSecondGuard, TSecondToken>(
+        this IMagicQuery<T> source, T record,
+        IMagicQuery<TFirstGuard> firstGuard, TFirstGuard expectedFirst, Expression<Func<TFirstGuard, TFirstToken>> firstToken,
+        IMagicQuery<TSecondGuard> secondGuard, TSecondGuard expectedSecond, Expression<Func<TSecondGuard, TSecondToken>> secondToken,
+        CancellationToken cancellationToken = default)
+        where T : class where TFirstGuard : class where TSecondGuard : class
+    {
+        ArgumentNullException.ThrowIfNull(firstToken);
+        ArgumentNullException.ThrowIfNull(secondToken);
+        return new MagicProtectedBatch()
+            .ExpectToken(firstGuard, expectedFirst, firstToken)
+            .ExpectToken(secondGuard, expectedSecond, secondToken)
+            .Insert(source, record)
+            .CommitSingleInsertAsync(cancellationToken);
+    }
+
     private static async Task<MagicConditionalMutationResult> MutateIfCurrent<T, TWorkspace, TRevision, TGeneration>(
         IMagicQuery<T> source, T expectedRecord, T? replacement, Expression<Func<T, TRevision>>? revision,
         IMagicQuery<TWorkspace> workspace, TWorkspace expectedWorkspace, Expression<Func<TWorkspace, TGeneration>> generation,
