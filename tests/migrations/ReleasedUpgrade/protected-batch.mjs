@@ -96,16 +96,19 @@ export async function exerciseProtectedBatch(context, origin) {
         window.resumeBatch = resume;
         SubtleCrypto.prototype.encrypt = async function (...args) {
             SubtleCrypto.prototype.encrypt = original;
+            const ciphertext = await original.apply(this, args);
             markPaused();
             await resumed;
-            return original.apply(this, args);
+            return ciphertext;
         };
     });
-    const racing = commit(tabA, [epoch, insert]);
+    const reservation = entry(documents, 2, 'check', 'Revision', 2);
+    const largeInsert = entry(references, 98, 'insert', null, null, { Id: 98, Target: 'x'.repeat(2800 * 1024) });
+    const racing = commit(tabA, [epoch, reservation, largeInsert]);
     try {
         await tabA.evaluate(() => batchPaused);
-        assert.equal(await commit(tabB, [entry(documents, 100, 'replace', 'Generation', 7,
-            { Id: 100, Revision: 2, Generation: 8, Secret: 'New epoch' })]), true);
+        assert.equal(await commit(tabB, [entry(documents, 2, 'replace', 'Revision', 2,
+            { Id: 2, Revision: 3, Generation: 1, Secret: 'New reservation' })]), true);
     } finally {
         await tabA.evaluate(() => resumeBatch());
     }
@@ -139,7 +142,7 @@ export async function exerciseProtectedBatch(context, origin) {
         } finally {
             IDBObjectStore.prototype.add = original;
         }
-    }, { route, documents, references, epoch: { ...epoch, expected: 8 } });
+    }, { route, documents, references, epoch });
     assert.equal(aborted, true, 'The native transaction must abort after staging its final write.');
     await tabA.close();
     await tabB.close();

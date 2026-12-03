@@ -42,13 +42,19 @@ public sealed class MagicProtectedBatch
         Add(table, expected, token, "delete", null);
 
     /// <summary>Commits all mutations or returns a conflict without writing any of them.</summary>
-    public async Task<MagicConditionalMutationResult> CommitAsync(CancellationToken cancellationToken = default)
+    public Task<MagicConditionalMutationResult> CommitAsync(CancellationToken cancellationToken = default) =>
+        CommitCoreAsync(enforceBatchSize: true, cancellationToken);
+
+    internal Task<MagicConditionalMutationResult> CommitSingleInsertAsync(CancellationToken cancellationToken) =>
+        CommitCoreAsync(enforceBatchSize: false, cancellationToken);
+
+    private async Task<MagicConditionalMutationResult> CommitCoreAsync(bool enforceBatchSize, CancellationToken cancellationToken)
     {
         if (!_hasWrites || _manager is null || _database is null)
             throw new InvalidOperationException("A protected batch requires a mutation.");
 
         var json = _entries.ToJsonString();
-        if (Encoding.UTF8.GetByteCount(json) > 2 * 1024 * 1024)
+        if (enforceBatchSize && Encoding.UTF8.GetByteCount(json) > 2 * 1024 * 1024)
             throw new InvalidOperationException("A protected batch cannot exceed 2 MiB of serialized arguments.");
         using var payload = JsonDocument.Parse(json);
         return await _manager.ConditionalProtectedBatchAsync(_database, payload.RootElement.Clone(), cancellationToken)
