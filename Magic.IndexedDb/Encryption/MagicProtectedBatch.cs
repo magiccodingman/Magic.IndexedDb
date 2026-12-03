@@ -42,13 +42,38 @@ public sealed class MagicProtectedBatch
         Add(table, expected, token, "delete", null);
 
     /// <summary>Commits all mutations or returns a conflict without writing any of them.</summary>
-    public async Task<MagicConditionalMutationResult> CommitAsync(CancellationToken cancellationToken = default)
+    public Task<MagicConditionalMutationResult> CommitAsync(CancellationToken cancellationToken = default) =>
+        CommitCoreAsync(enforceBatchSize: true, cancellationToken);
+
+    internal Task<MagicConditionalMutationResult> CommitSingleInsertAsync(CancellationToken cancellationToken)
+    {
+        if (_entries.Count != 3 ||
+            _entries[0]?["operation"]?.GetValue<string>() != "check" || _entries[0]?["member"] is null ||
+            _entries[1]?["operation"]?.GetValue<string>() != "check" || _entries[1]?["member"] is null ||
+            _entries[2]?["operation"]?.GetValue<string>() != "insert")
+            throw new InvalidOperationException("A single protected insert requires exactly two token guards and one insert.");
+
+        // Reject repeated rows before dispatch. The browser also checks using
+        // IndexedDB key comparison before it reads or writes any records.
+        for (var first = 0; first < _entries.Count; first++)
+        {
+            for (var second = first + 1; second < _entries.Count; second++)
+            {
+                if (JsonNode.DeepEquals(_entries[first]?["store"], _entries[second]?["store"]) &&
+                    JsonNode.DeepEquals(_entries[first]?["key"], _entries[second]?["key"]))
+                    throw new InvalidOperationException("A single protected insert requires three distinct rows.");
+            }
+        }
+        return CommitCoreAsync(enforceBatchSize: false, cancellationToken);
+    }
+
+    private async Task<MagicConditionalMutationResult> CommitCoreAsync(bool enforceBatchSize, CancellationToken cancellationToken)
     {
         if (!_hasWrites || _manager is null || _database is null)
             throw new InvalidOperationException("A protected batch requires a mutation.");
 
         var json = _entries.ToJsonString();
-        if (Encoding.UTF8.GetByteCount(json) > 2 * 1024 * 1024)
+        if (enforceBatchSize && Encoding.UTF8.GetByteCount(json) > 2 * 1024 * 1024)
             throw new InvalidOperationException("A protected batch cannot exceed 2 MiB of serialized arguments.");
         using var payload = JsonDocument.Parse(json);
         return await _manager.ConditionalProtectedBatchAsync(_database, payload.RootElement.Clone(), cancellationToken)

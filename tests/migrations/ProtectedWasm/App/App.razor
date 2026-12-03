@@ -202,6 +202,32 @@
         Require(await table.FirstOrDefaultAsync(row => row.Id == -1) is null &&
             await table.LastOrDefaultAsync(row => row.Id == -1) is null,
             "An absent indexed key did not return the default value.");
+        var large = new RotationRow { Id = 23, Secret = new string('z', 2800 * 1024) };
+        var reservation = new RotationRow { Id = 3 };
+        try
+        {
+            await new MagicProtectedBatch()
+                .ExpectToken(table, advancedFence, row => row.Generation)
+                .ExpectToken(table, reservation, row => row.Revision)
+                .Insert(table, large).CommitAsync();
+            throw new InvalidOperationException("A large ordinary protected batch was accepted.");
+        }
+        catch (InvalidOperationException error) when (error.Message.Contains("2 MiB", StringComparison.Ordinal)) { }
+        var missing = new RotationRow { Id = 999 };
+        Require(await table.InsertProtectedIfCurrentAsync(large, table, advancedFence, row => row.Generation,
+            table, missing, row => row.Revision) == MagicConditionalMutationResult.Conflict,
+            "The two-guard insert accepted a missing reservation.");
+        Require(await table.FirstOrDefaultAsync(row => row.Id == 23) is null,
+            "The missing guard conflict wrote a record.");
+        Require(await table.InsertProtectedIfCurrentAsync(large, table, advancedFence, row => row.Generation,
+            table, reservation, row => row.Revision) == MagicConditionalMutationResult.Applied,
+            "The two-guard insert rejected a record larger than the batch ceiling.");
+        var conflicting = new RotationRow { Id = 23, Secret = "Must not overwrite" };
+        Require(await table.InsertProtectedIfCurrentAsync(conflicting, table, advancedFence, row => row.Generation,
+            table, reservation, row => row.Revision) == MagicConditionalMutationResult.Conflict,
+            "The two-guard insert overwrote the existing key.");
+        Require((await table.FirstOrDefaultAsync(row => row.Id == 23))?.Secret == large.Secret,
+            "The existing-key conflict changed the encrypted record.");
         await Contexts.DeactivateAsync();
     }
 
