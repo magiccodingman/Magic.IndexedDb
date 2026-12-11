@@ -251,7 +251,7 @@ export function registerSuitePerformanceTest({ test, model, seed, planFor, jsonA
             const api = await import('/agility/engine/magicDB.js');
             const { importQualificationKey } = await import('/qualification/qualification-cipher.mjs');
             const keys = { 'test-key': new Uint8Array(32).fill(73), alternate: importQualificationKey(new Uint8Array(32).fill(94)),
-                final: new Uint8Array(32).fill(82) };
+                final: new Uint8Array(32).fill(82), next: new Uint8Array(32).fill(86) };
             const metrics = { count: 32, payloadBytesPerRow: 16384, batchSize: 8, suites: [], rotations: [] };
             const payload = 'q'.repeat(metrics.payloadBytesPerRow);
             const now = () => performance.now();
@@ -323,6 +323,7 @@ export function registerSuitePerformanceTest({ test, model, seed, planFor, jsonA
             api.releaseProtectedDatabase(config.name);
             await round(alternate, 'alternate', true);
             await rotate(alternate, aes, 'final');
+            await rotate(aes, aes, 'next');
             const all = await api.toArray(config.name, 'clients');
             if (all.length !== rows.length || all.some(row => row.name !== payload)) throw new Error('Final read changed data.');
             api.releaseProtectedDatabase(config.name);
