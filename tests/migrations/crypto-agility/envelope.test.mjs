@@ -84,6 +84,7 @@ test('production catalog rejects qualification keys and untrusted suite identifi
         [alternate, aesKey], [legacy, key], [{ ...legacy, suite: 'A256GCM' }, aesKey],
         [{ ...alternate, version: 1 }, key], [{ ...alternate, suite: 'A256GCM' }, key],
         [{ ...alternate, suite: './untrusted.js' }, key], [{ ...alternate, nonce: new Uint8Array(12) }, key],
+        [{ ...alternate, future: 'unauthenticated extension' }, key], [{ ...alternate, suite: undefined }, key],
     ]) {
         await assert.rejects(engine.decryptValue(envelope, candidateKey, keyId, context), /Invalid or unsupported/);
     }

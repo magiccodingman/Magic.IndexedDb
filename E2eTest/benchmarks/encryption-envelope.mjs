@@ -2,18 +2,30 @@
 // node E2eTest/benchmarks/encryption-envelope.mjs
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { chromium } from "../bin/Release/net11.0/.playwright/package/index.mjs";
 
-const moduleSource = await readFile(new URL(
-    "../../Magic.IndexedDb/wwwroot/utilities/encryptionEnvelope.js", import.meta.url));
-const server = createServer((request, response) => {
-    if (request.url === "/envelope.js") {
-        response.writeHead(200, { "Content-Type": "text/javascript" });
-        response.end(moduleSource);
-    } else {
+// Pass the utilities directory from a released nupkg to compare identical workloads.
+const utilities = process.argv[2]
+    ? pathToFileURL(path.resolve(process.argv[2]) + path.sep)
+    : new URL("../../Magic.IndexedDb/wwwroot/utilities/", import.meta.url);
+const server = createServer(async (request, response) => {
+    if (request.url === "/") {
         response.writeHead(200, { "Content-Type": "text/html" });
         response.end("<!doctype html><title>Magic encryption benchmark</title>");
+        return;
     }
+    const module = /^\/utilities\/([A-Za-z0-9]+\.js)$/.exec(request.url);
+    if (module) {
+        try {
+            const source = await readFile(new URL(module[1], utilities));
+            response.writeHead(200, { "Content-Type": "text/javascript" });
+            response.end(source);
+            return;
+        } catch { /* Unknown module. */ }
+    }
+    response.writeHead(404).end();
 });
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 
@@ -23,7 +35,7 @@ try {
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     const results = await page.evaluate(async () => {
-        const { importEncryptionKey, encryptValue, decryptValue } = await import("/envelope.js");
+        const { importEncryptionKey, encryptValue, decryptValue } = await import("/utilities/encryptionEnvelope.js");
         const key = await importEncryptionKey(crypto.getRandomValues(new Uint8Array(32)));
         const rowCount = 1000;
         const pointOperations = 100;

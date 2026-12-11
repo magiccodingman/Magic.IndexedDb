@@ -29,7 +29,9 @@ export function encryptionSuiteOf(key) {
 
 export function envelopeSuiteOf(envelope) {
     if (envelope?.version === 1 && !Object.hasOwn(envelope, "suite")) return aes256GcmSuite;
-    if (envelope?.version === 2 && Object.hasOwn(envelope, "suite") && typeof envelope.suite === "string") {
+    if (envelope?.version === 2 && typeof envelope.suite === "string" &&
+        Object.keys(envelope).length === 5 &&
+        ["version", "suite", "keyId", "nonce", "ciphertext"].every(field => Object.hasOwn(envelope, field))) {
         return envelope.suite;
     }
     throw new TypeError("Invalid or unsupported Magic encryption envelope.");
