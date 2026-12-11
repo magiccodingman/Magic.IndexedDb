@@ -1,0 +1,10 @@
+{
+  "name": "magic-encryption-suite-qualification",
+  "private": true,
+  "type": "module",
+  "description": "Test-only independent cipher implementations for Magic IndexedDB qualification",
+  "devDependencies": {
+    "@noble/ciphers": "2.5.0",
+    "libsodium-wrappers": "0.8.4"
+  }
+}
