@@ -66,7 +66,7 @@ function snapshot(page, evidenceKey) {
     }, evidenceKey);
 }
 
-export function registerSuiteTransitionTests({ test, model, seed, rows, planFor, recoveryPackage, run, loadPage, assets }) {
+export function registerSuiteTransitionTests({ test, model, seed, rows, planFor, recoveryPackage, run, loadPage, assets, appendRevision, jsonAsset }) {
     for (const layout of ['fields', 'record']) {
         test(`authenticated ${layout} suite transition resumes, retires and explicitly reverses after recovery`, async ({ page, context }) => {
             const policy = layout === 'fields' ? { encryptedFields: ['name'] } : { exposedFields: ['id'] };
@@ -198,6 +198,22 @@ export function registerSuiteTransitionTests({ test, model, seed, rows, planFor,
             assert.deepEqual(targetEvidence.rows, expected);
             assert.deepEqual(targetEvidence.lineage.suites, [aes, alternate]);
             assert.equal(targetEvidence.history[0].recovery.id, recovery.id);
+            // A later schema transition must maintain suite lineage through
+            // its authenticated fence and re-created ready policy without AES.
+            const later = appendRevision(plan, schema, [{ op: 'setMissing', store: 'clients', path: 'normalized', value: true }], 'resumable');
+            const change = JSON.parse(assets.get(later.lastMigrationPath).body);
+            change.requiredCapabilities = ['authenticatedMigrationsV1'];
+            later.manifest.migrations.at(-1).sha256 = jsonAsset(later.lastMigrationPath, change).sha256;
+            jsonAsset(later.base + '/manifest.json', later.manifest);
+            await targetOnly.evaluate(config => api.releaseProtectedDatabase(config.name), config);
+            await attach(targetOnly, { route: '/target-only/engine', config, id: 'alternate' });
+            const advanced = await check(targetOnly, '/target-only/engine', 'alternate');
+            const normalized = expected.map(row => ({ ...row, normalized: true }));
+            assert.deepEqual(advanced.rows, normalized);
+            assert.deepEqual(advanced.history[0], targetEvidence.history[0]);
+            assert.equal(advanced.history.length, 2);
+            assert.deepEqual(advanced.lineage, targetEvidence.lineage);
+            assert.equal(advanced.proof, targetEvidence.proof);
             assert.deepEqual(aesRequests, []);
             await targetOnly.close();
 
@@ -218,10 +234,10 @@ export function registerSuiteTransitionTests({ test, model, seed, rows, planFor,
             const { page: aesOnly, attempted: alternateRequests } = await restrictedPage(context, reverse.url(), '**/qualification/**');
             await attach(aesOnly, { route: '/engine', config, id: 'final' });
             const reversed = await check(aesOnly, '/engine', 'final');
-            assert.deepEqual(reversed.rows, expected);
+            assert.deepEqual(reversed.rows, normalized);
             assert.deepEqual(reversed.lineage.generations, ['test-key', 'alternate', 'final']);
             assert.deepEqual(reversed.lineage.suites, [aes, alternate, aes]);
-            assert.deepEqual(reversed.history, targetEvidence.history);
+            assert.deepEqual(reversed.history, advanced.history);
             assert.equal(reversed.proof, targetEvidence.proof);
             assert.ok((await snapshot(aesOnly, evidenceKey)).seals.every(row => row[1] === aes && row[2] === 'final'));
             assert.deepEqual(alternateRequests, []);

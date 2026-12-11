@@ -40,7 +40,8 @@ export function registerProtectedEngineTests({ test, schema, bundle, copy, inspe
             row.name?.ciphertext instanceof ArrayBuffer ? 'field' : 'public'));
 
     registerSuitePerformanceTest({ test, model, seed, planFor, jsonAsset });
-    registerSuiteTransitionTests({ test, model, seed, rows, planFor, recoveryPackage, run, loadPage, assets });
+    registerSuiteTransitionTests({ test, model, seed, rows, planFor, recoveryPackage, run, loadPage, assets,
+        appendRevision, jsonAsset });
 
     test('managed rotation admits only recoverable distinct keys and fences the older migration path', async ({ page }) => {
         const source = model({ encryptedFields: ['name'] });
