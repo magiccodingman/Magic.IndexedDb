@@ -36,7 +36,11 @@ export function registerInvocationBudgetTests(test, loadPage) {
             Promise.all(Array.from({ length: 7 }, () => spend())))))).flat().filter(Boolean);
         assert.equal(values.length, 6);
         assert.equal(new Set(values).size, 6);
-        await assert.rejects(peer.evaluate(() => resetGrant()), /MAGIC_GCM_GRANT_EXISTS/);
+        const duplicate = await peer.evaluate(async () => {
+            try { await resetGrant(); return 'accepted'; }
+            catch (error) { return error.message; }
+        });
+        assert.match(duplicate, /MAGIC_GCM_GRANT_EXISTS/);
         assert.equal(await third.evaluate(() => spend()), null);
         assert.equal(await peer.evaluate(() => remaining()), 0);
     });
