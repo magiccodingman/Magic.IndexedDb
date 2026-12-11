@@ -1,7 +1,7 @@
 import { assertDatabaseReady, assertNumericPolicy, inspectOpen } from "../migrations/migrationEngine.js";
 import { canonicalJson, metadataStore, samePhysical, sha256 } from "../migrations/protocol.js";
 import { createProtectedMigrationAdapter, protectedStateKey, recoveryEvidenceKey, retainedRecoveries } from "../migrations/protectedMigrationAdapter.js";
-import { encryptValue } from "./encryptionEnvelope.js";
+import { encryptValue, encryptionSuiteOf, aes256GcmSuite } from "./encryptionEnvelope.js";
 import { serializePolicyDocument } from "./encryptionPolicyDocument.js";
 import { encryptionMetadataKey, encryptionMetadataStore } from "./encryptionPolicy.js";
 import { numericMetadataStore } from "./numericStorage.js";
@@ -47,7 +47,8 @@ export function rotationCoordinator(db, signal, operation) {
 }
 
 export async function admitRotation({
-    db, vault, ready, schema, authorization, keys, targetKeyId, mode, recoverable, signal
+    db, vault, ready, schema, authorization, keys, targetKeyId, mode, recoverable, signal,
+    expectedSourceSuite, expectedTargetSuite, freshTargetKey
 }) {
     const { assertCurrent, keyId: sourceKeyId } = authorization;
     signal?.throwIfAborted();
@@ -65,6 +66,18 @@ export async function admitRotation({
     const target = keys.get(targetKeyId);
     if (!source || !target) throw new Error("MAGIC_ROTATION_KEY_UNAVAILABLE: Both authorized keys are required.");
 
+    const sourceSuite = encryptionSuiteOf(source);
+    const targetSuite = encryptionSuiteOf(target);
+    const crossSuite = sourceSuite !== targetSuite;
+    if (crossSuite || expectedSourceSuite != null || expectedTargetSuite != null) {
+        if (sourceSuite !== expectedSourceSuite || targetSuite !== expectedTargetSuite) {
+            throw new Error("MAGIC_ROTATION_SUITE_MISMATCH: Explicitly authorize the exact source and target suites.");
+        }
+    }
+    if (crossSuite && (mode !== "exclusive" || freshTargetKey !== true)) {
+        throw new Error("MAGIC_ROTATION_SUITE_UNSUPPORTED: Suite transitions require exclusive access and independent target-key generation.");
+    }
+
     await assertDatabaseReady(db, ready, authorization);
     const sourceProof = await createProtectedMigrationAdapter({
         name: vault.database, account: vault.account, keyId: sourceKeyId, key: source, assertCurrent, signal
@@ -77,8 +90,12 @@ export async function admitRotation({
         throw new Error("MAGIC_ROTATION_KEY_REUSED: The target key identifier was previously used.");
     await assertDistinctRotationKeys(source, target, sourceKeyId, vault, assertCurrent);
     const { policyFingerprint } = portableProtectionPolicy(schema);
+    const priorSuites = sourceProof.keyLineage?.suites;
+    const suiteAware = crossSuite || sourceSuite !== aes256GcmSuite || priorSuites !== undefined;
     const state = {
-        version: 1, rotationId: crypto.randomUUID(), sourceKeyId, targetKeyId, mode, writeKeyId: targetKeyId,
+        version: suiteAware ? 2 : 1,
+        ...(suiteAware ? { sourceSuite, targetSuite, priorSuites: priorSuites ?? priorKeyIds.map(() => sourceSuite) } : {}),
+        rotationId: crypto.randomUUID(), sourceKeyId, targetKeyId, mode, writeKeyId: targetKeyId,
         modelHash: ready.schemaHash, policyFingerprint, priorKeyIds, sequence: 0, phase: "converting",
         storeIndex: 0, afterKey: null, converted: 0, verified: 0, paused: false
     };
@@ -129,6 +146,7 @@ export async function finishRotation({
     }
     const lineage = {
         generations: [...state.priorKeyIds, state.targetKeyId],
+        ...(state.version === 2 ? { suites: [...state.priorSuites, state.targetSuite] } : {}),
         completed: { rotationId: state.rotationId, converted: state.converted, verified: state.verified }
     };
     const adapter = await createProtectedMigrationAdapter({

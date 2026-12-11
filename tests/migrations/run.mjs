@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { registerInvocationBudgetTests } from './crypto-agility/invocation-browser.mjs';
 import { serveQualificationAsset } from './crypto-agility/serve.mjs';
 import { registerProtectedEngineTests } from './protected-engine-browser.mjs';
 import { registerProtectedRegistrationTests } from './protected-registration-browser.mjs';
@@ -122,6 +123,7 @@ function appendRevision(plan, after, operations, mode = 'atomic') {
 }
 
 function test(name, run) { tests.push({ name, run }); }
+registerInvocationBudgetTests(test, loadPage);
 
 async function loadPage(context) {
     const page = await context.newPage();
@@ -1813,11 +1815,12 @@ test('indexed first and last start their requests inside the native read transac
 registerProtectedEngineTests({ test, schema, bundle, copy, inspect, read, loadPage, recoveryPackage,
     appendRevision, jsonAsset, assets, cliFixture, getOrigin: () => origin });
 registerProtectedRegistrationTests({ test, schema, bundle, jsonAsset, copy, registrationStore, inspect, appendRevision, assets });
-const expectedScenarioCount = (cliFixture ? 144 : 140) + (process.env.MAGIC_ROTATION_BENCHMARK === "1" ? 9 : 0);
+const expectedScenarioCount = (cliFixture ? 148 : 144) + (process.env.MAGIC_ROTATION_BENCHMARK === "1" ? 9 : 0);
 assert.equal(tests.length, expectedScenarioCount, 'Unexpected migration scenario count.');
 
 if (listOnly) {
-    console.log(JSON.stringify(tests.map(scenario => scenario.name)));
+    const names = JSON.stringify(tests.map(scenario => scenario.name)) + '\n';
+    await new Promise((resolve, reject) => process.stdout.write(names, error => error ? reject(error) : resolve()));
     process.exit(0);
 }
 await access(playwrightEntry);
@@ -1880,15 +1883,15 @@ try {
         try {
             page = await loadPage(context);
             // A hard per-scenario deadline means a blocked upgrade cannot hang CI.
-            let timer;
+            let timer, result;
             try {
-                await Promise.race([scenario.run({ page, context }), new Promise((_, reject) => {
+                result = await Promise.race([scenario.run({ page, context }), new Promise((_, reject) => {
                     const timeout = scenario.name.startsWith('rotation benchmark:') ? 900_000 : 35_000;
                     timer = setTimeout(() => reject(new Error(`Scenario exceeded ${timeout / 1000} seconds.`)), timeout);
                 })]);
             } finally { clearTimeout(timer); }
             if (pageErrors.length) throw new Error('Unhandled browser error:\n' + pageErrors.join('\n'));
-            report.scenarios.push({ name: scenario.name, state: 'passed', milliseconds: Math.round(performance.now() - started) });
+            report.scenarios.push({ name: scenario.name, state: 'passed', milliseconds: Math.round(performance.now() - started), ...(result?.metrics ? { metrics: result.metrics } : {}) });
             console.log(`PASS ${scenario.name}`);
         } catch (error) {
             report.scenarios.push({ name: scenario.name, state: 'failed', milliseconds: Math.round(performance.now() - started), error: error.stack ?? String(error) });

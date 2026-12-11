@@ -158,7 +158,7 @@ export function createProtectedStorage(db, account, schemas, numericStorage = nu
                 key = input instanceof Uint8Array ? await importEncryptionKey(input) : input;
                 assertEncryptionKey(key);
             } catch (cause) {
-                throw new Error("MAGIC_ENCRYPTION_INVALID_KEY: The provider did not supply a usable AES-GCM key.", { cause });
+                throw new Error("MAGIC_ENCRYPTION_INVALID_KEY: The provider did not supply a supported data-encryption key.", { cause });
             }
             try {
                 if (verified) await assertPolicy();

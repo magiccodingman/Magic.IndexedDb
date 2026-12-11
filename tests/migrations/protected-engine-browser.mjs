@@ -1,3 +1,4 @@
+import { registerSuiteTransitionTests, registerSuitePerformanceTest } from './suite-transition-browser.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -37,6 +38,9 @@ export function registerProtectedEngineTests({ test, schema, bundle, copy, inspe
     const representations = page => page.evaluate(async () => (await readRows('test')).map(row =>
         row.__magic_record?.ciphertext instanceof ArrayBuffer ? 'record' :
             row.name?.ciphertext instanceof ArrayBuffer ? 'field' : 'public'));
+
+    registerSuitePerformanceTest({ test, model, seed, planFor, jsonAsset });
+    registerSuiteTransitionTests({ test, model, seed, rows, planFor, recoveryPackage, run, loadPage, assets });
 
     test('managed rotation admits only recoverable distinct keys and fences the older migration path', async ({ page }) => {
         const source = model({ encryptedFields: ['name'] });

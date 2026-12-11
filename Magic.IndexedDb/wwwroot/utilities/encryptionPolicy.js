@@ -1,4 +1,4 @@
-import { decryptValue, encryptValue } from "./encryptionEnvelope.js";
+import { decryptValue, encryptValue, encryptionSuiteOf } from "./encryptionEnvelope.js";
 import { parsePolicyDocument, serializePolicyDocument } from "./encryptionPolicyDocument.js";
 
 export const encryptionMetadataStore = "__magic_encryption";
@@ -68,7 +68,8 @@ export async function verifyEncryptionPolicy(db, {
     }
     signal?.throwIfAborted();
     const policy = parsePolicyDocument(actual, keyId);
-    if (!policy || policy.fingerprint !== policyFingerprint || policy.lineage !== null && !allowRotated) {
+    if (!policy || policy.fingerprint !== policyFingerprint || policy.lineage !== null && !allowRotated ||
+        policy.lineage?.suites && policy.lineage.suites.at(-1) !== encryptionSuiteOf(key)) {
         throw new Error("MAGIC_ENCRYPTION_POLICY_MISMATCH: Magic encryption storage policy does not match the persisted policy.");
     }
     return saved;
@@ -78,13 +79,22 @@ function equalBytes(left, right) {
     return left.byteLength === right.byteLength && left.every((value, index) => value === right[index]);
 }
 
-// Compare the exact authenticated envelope, not an unauthenticated policy label.
+// A native state comparison runs inside the transaction after authentication.
+export function equalEnvelope(left, right) {
+    if (!left || !right || left.version !== right.version || left.keyId !== right.keyId ||
+        !(left.nonce instanceof Uint8Array) || !(right.nonce instanceof Uint8Array) ||
+        !(left.ciphertext instanceof ArrayBuffer) || !(right.ciphertext instanceof ArrayBuffer)) return false;
+    const fields = left.version === 1 ? ["version", "keyId", "nonce", "ciphertext"] :
+        left.version === 2 && typeof left.suite === "string" && left.suite === right.suite
+            ? ["version", "suite", "keyId", "nonce", "ciphertext"] : [];
+    if (!fields.length || Object.keys(left).length !== fields.length || Object.keys(right).length !== fields.length ||
+        !fields.every(field => Object.hasOwn(left, field) && Object.hasOwn(right, field))) return false;
+    return equalBytes(left.nonce, right.nonce) &&
+        equalBytes(new Uint8Array(left.ciphertext), new Uint8Array(right.ciphertext));
+}
+
 export async function assertPersistedEncryptionPolicy(table, verified) {
-    const current = await table.get(encryptionMetadataKey);
-    if (!current || current.version !== verified.version || current.keyId !== verified.keyId ||
-        !(current.nonce instanceof Uint8Array) || !(current.ciphertext instanceof ArrayBuffer) ||
-        !equalBytes(current.nonce, verified.nonce) ||
-        !equalBytes(new Uint8Array(current.ciphertext), new Uint8Array(verified.ciphertext))) {
+    if (!equalEnvelope(await table.get(encryptionMetadataKey), verified)) {
         throw new Error("MAGIC_ENCRYPTION_POLICY_MISMATCH: The authenticated storage policy changed or is missing.");
     }
 }

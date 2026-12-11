@@ -1,5 +1,5 @@
 import { canonicalJson } from "../migrations/protocol.js";
-import { assertEncryptionKey, decryptValue, encryptValue } from "./encryptionEnvelope.js";
+import { assertEncryptionKey, decryptValue, encryptValue, encryptionSuiteOf } from "./encryptionEnvelope.js";
 import { encryptionMetadataKey, encryptionMetadataStore } from "./encryptionPolicy.js";
 
 function context(vault, member) {
@@ -11,13 +11,17 @@ function fenceValue(state) {
     // entry to the verification barrier do.
     return canonicalJson(["Magic.IndexedDb/rotation-fence", state.version, state.rotationId,
         state.sourceKeyId, state.targetKeyId, state.mode, state.modelHash, state.policyFingerprint,
-        state.writeKeyId, state.priorKeyIds, state.phase]);
+        state.writeKeyId, state.priorKeyIds, state.phase,
+        ...(state.version === 2 ? [state.sourceSuite, state.targetSuite, state.priorSuites] : [])]);
 }
 
 export async function assertDistinctRotationKeys(source, target, sourceKeyId, vault, assertCurrent) {
     assertEncryptionKey(source);
     assertEncryptionKey(target);
     assertCurrent();
+    // Opaque keys for distinct algorithms cannot be cross-decrypted. At
+    // admission the provider must separately attest fresh target generation.
+    if (encryptionSuiteOf(source) !== encryptionSuiteOf(target)) return;
     const challengeContext = context(vault, "rotation-key-challenge");
     const challenge = await encryptValue(null, source, sourceKeyId, challengeContext);
     let same = true;
