@@ -277,6 +277,14 @@ jobs:
             node tests/migrations/ReleasedUpgrade/run.mjs "$fixture" "$driver" "$BROWSER" "$mode" 2>&1 | tee "$fixture/$mode.log" || status=1
           done
           exit "$status"
+      - name: Measure interleaved released and candidate CRUD and retained browser memory
+        if: matrix.browser == 'chromium'
+        env:
+          MAGIC_BENCHMARK_DRIVER: tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs
+        run: |
+          fixture=artifacts/released-upgrade
+          node E2eTest/benchmarks/encryption-envelope.mjs "$fixture/published/released-4.2.0/staticwebassets/utilities" > "$fixture/crypto-crud.json"
+          node E2eTest/benchmarks/encryption-memory.mjs > "$fixture/crypto-memory.json"
       - name: Upload execution reports
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -286,6 +294,7 @@ jobs:
             artifacts/released-upgrade/build.json
             artifacts/released-upgrade/upgrade-*.json
             artifacts/released-upgrade/*.log
+            artifacts/released-upgrade/crypto-*.json
           if-no-files-found: error
           overwrite: true
 
