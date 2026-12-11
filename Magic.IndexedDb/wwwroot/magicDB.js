@@ -82,7 +82,7 @@ async function authorizeProtectedMigration(registration, keyId, input, initializ
             key = input instanceof Uint8Array ? await importEncryptionKey(input) : input;
             assertEncryptionKey(key);
         } catch {
-            throw new Error("MAGIC_ENCRYPTION_INVALID_KEY: The provider did not supply a usable AES-GCM key.");
+            throw new Error("MAGIC_ENCRYPTION_INVALID_KEY: The provider did not supply a supported encryption key.");
         }
         authorization.assertCurrent();
         authorization.key = key;

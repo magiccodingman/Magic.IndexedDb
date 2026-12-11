@@ -20,6 +20,9 @@ env:
   DOTNET_NOLOGO: true
 
 jobs:
+  provisioning:
+    uses: ./.github/workflows/validate-provisioning.yml
+
   protocol-contract:
     name: Portable migration documents
     runs-on: ubuntu-latest
@@ -83,7 +86,7 @@ jobs:
 
   migration-browser:
     name: Migrations ${{ matrix.name }}
-    needs: packaged-cli
+    needs: [packaged-cli, provisioning]
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -137,6 +140,19 @@ jobs:
 
       - name: Install integrity-pinned qualification ciphers
         run: npm ci --prefix tests/migrations/crypto-agility --ignore-scripts
+
+      - name: Download independently built provisioning vectors
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: provisioning-vector-wasm
+          path: artifacts/provisioning-vector-wasm
+
+      - name: Qualify browser provisioning and authenticated delivery vectors
+        run: >-
+          node tests/provisioning/browser.mjs
+          ${{ matrix.browser }}
+          tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs
+          artifacts/provisioning-vector-wasm artifacts/provisioning-vector-wasm/rfc9980.txt
 
       - name: Verify the original MIT v1 compatibility engine
         working-directory: tests/migrations/fixtures/recovery-v1
@@ -254,6 +270,7 @@ jobs:
         run: |
           set -o pipefail
           driver=tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs
+          npm ci --prefix tests/migrations/crypto-agility --ignore-scripts
           fixture=artifacts/released-upgrade
           status=0
           for mode in trimmed aot; do
