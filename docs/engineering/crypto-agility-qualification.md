@@ -14,3 +14,11 @@ Working checklist based on master 293a58995c9a24d60ed287df22bc397c68a1b9f7. Item
 | Published application | Chromium, Firefox, Linux/macOS WebKit, trimming and AOT, real package assets, unchanged public API | Open |
 | Performance | Separate provisioning, unlock, CRUD, key rotation, cross-suite transition, memory and storage measurements | Open |
 | Independent review | Architecture, cryptography, migration/recovery, platform compatibility, security, regression retest; record dispositions | Open |
+
+## AES-GCM invocation accounting
+
+The released format uses random 96-bit IVs. Fresh randomness provides a probabilistic uniqueness bound. NIST SP 800-38D §8.3 limits total authenticated-encryption invocations for a key using this construction to 2³² across **all** writers and uses, including metadata, failed commits, backup copies, and other applications sharing the key. A row count cannot determine remaining allowance. [NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final)
+
+For new key generations the provider can allocate a bounded share to each device. Use an independently generated, non-exportable AES key and an opaque grant ID unique to that generation and device. Initialize the grant only at provisioning. On every unlock bind the recovered key to the same grant and return that opaque handle. The ledger pre-debits batches in strict IndexedDB transactions. A process crash burns its unused reservation. Keep enough headroom for source-key proofs when scheduling rotation.
+
+The provider owns the global allocation. It must prevent reuse of the underlying key with a fresh allowance, raw key aliases, old unmetered writers and multiple allocation authorities. Restoring or losing accounting state requires a new independently issued share or fresh key. Database snapshots and malicious same-origin execution can roll back a local counter. Existing keys with unknown historical usage cannot acquire a fresh global allowance merely by upgrading.
