@@ -33,6 +33,11 @@ let qualifySuite = false;
 const server = createServer(async (request, response) => {
     let root = path.join(directory, 'published', ...deployment.split('/'), 'wwwroot');
     const url = new URL(request.url, 'http://localhost');
+    if (url.pathname === '/released-client.mjs') {
+        response.setHeader('Content-Type', 'text/javascript');
+        response.end(await readFile(new URL('./released-client.mjs', import.meta.url)));
+        return;
+    }
     if (qualifySuite && await serveQualificationAsset(url.pathname, response,
         { engineBase: '/_content/Magic.IndexedDb' })) return;
     let relative = url.pathname === '/' ? 'index.html' : url.pathname;
@@ -294,7 +299,7 @@ try {
 
     await runCase('released-protected-vault-suite-transition-in-blazor', async (context, result) => {
         deployment = buildMode + '/protected';
-        await seedReleasedSuiteVault(context, origin);
+        const checkReleasedWriters = await seedReleasedSuiteVault(context, origin);
         const name = '__magic_protected__:published-rotation-fixture';
         const inspector = await context.newPage();
         await inspector.goto(origin + '/releases/rotation/rotation-wasm/manifest.json');
@@ -305,6 +310,7 @@ try {
         qualifySuite = true;
         try { await load(context, '?suite-transition'); }
         finally { qualifySuite = false; }
+        await checkReleasedWriters();
         const after = await records();
         assert.deepEqual(after.keys, before.keys);
         assert.deepEqual(after.indexes, before.indexes);
