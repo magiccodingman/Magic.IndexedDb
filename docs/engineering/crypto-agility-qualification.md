@@ -4,13 +4,13 @@ Working checklist based on master 293a58995c9a24d60ed287df22bc397c68a1b9f7. Item
 
 | Workstream | Acceptance evidence required | State |
 | --- | --- | --- |
-| Envelope compatibility | Released v1 bytes authenticated unchanged, unknown or substituted suite rejected, independent AEAD vectors | In development |
-| Algorithm transition | Ordered authorization, fresh independent keys, exclusive admission, both directions, atomic checkpoints, separate source/target verification | In development |
-| Retained state | Convert fields, records, policy, proofs, audit and recovery evidence. Resume after interruptions. Reopen with retired implementation absent | Open |
-| Client compatibility | Historical vault, running old tab and worker rejected; released public ordinary path unaffected | Open |
+| Envelope compatibility | Released v1 bytes authenticated unchanged, unknown or substituted suite rejected, independent AEAD vectors | Implemented, interoperability tests passing locally |
+| Algorithm transition | Ordered authorization, fresh independent keys, exclusive admission, both directions, atomic checkpoints, separate source/target verification | Implemented, native qualification in progress |
+| Retained state | Convert fields, records, policy, proofs, audit and recovery evidence. Resume after interruptions. Reopen with retired implementation absent | Implemented; native fixture exercises both directions |
+| Client compatibility | Historical vault, running old tab and worker rejected; released public ordinary path unaffected | Signed 4.2.0 archive verified; Linux trimmed fixture passed all three engines |
 | Key lifecycle | Document random generation, non-exportable keys, independent derivation/wrap/provision/authenticate/recover boundaries and backup limits | Open |
-| AES-GCM usage | Review nonce generation and invocation budget across every writer, shared key and restored copy; specify enforceable scope | Open |
-| Key delivery | Review authenticated ML-KEM-1024 and hybrid protocols; qualify interop or record specific external blockers. Explicit capability failure | In research |
+| AES-GCM usage | Review nonce generation and invocation budget across every writer, shared key and restored copy; specify enforceable scope | Optional strict origin-wide grant implemented; provider owns cross-device accounting |
+| Key delivery | Review authenticated ML-KEM-1024 and hybrid protocols; qualify interop or record specific external blockers. Explicit capability failure | Hybrid TLS and OpenPGP interoperability in qualification |
 | Published application | Chromium, Firefox, Linux/macOS WebKit, trimming and AOT, real package assets, unchanged public API | Open |
 | Performance | Separate provisioning, unlock, CRUD, key rotation, cross-suite transition, memory and storage measurements | Open |
 | Independent review | Architecture, cryptography, migration/recovery, platform compatibility, security, regression retest; record dispositions | Open |
@@ -24,3 +24,18 @@ For new key generations the provider can allocate a bounded share to each device
 The provider owns the global allocation. It must prevent reuse of the underlying key with a fresh allowance, raw key aliases, old unmetered writers and multiple allocation authorities. Restoring or losing accounting state requires a new independently issued share or fresh key. Database snapshots and malicious same-origin execution can roll back a local counter. Existing keys with unknown historical usage cannot acquire a fresh global allowance merely by upgrading.
 
 For planned retirement, stop all writers and read the unreserved allowance using `getUnreservedAesInvocations`. Source-key encryptions are still required while sealing durable progress. For an exclusive complete conversion followed by verification, budget two source proofs per nonempty batch across all protected stores and retained audit batches, two per store/pass boundary including the retained evidence partition, plus admission, entry to verification and the same-suite distinct-key challenge. Add margin for failed attempts, explicit pause/resume and abandoned local reservations. Use reservation size 1 when approaching a hard ceiling. Reads remain possible with an exhausted ordinary grant. A provider may hold a separately issued, previously unspent share for controlled retirement, within the same global 2³² ceiling. Reauthorize using this share with ordinary writers fenced. Unbounded retries have no finite worst-case budget. When there is no demonstrable allowance left, preserve the data and keys and report the condition. Never reinitialize the ledger under the same previously exhausted allocation.
+
+## Local engineering checkpoints
+
+The C# baseline retains its existing positional constructors and interfaces. Suite transitions use additive properties. At checkpoint bce124c the unit/API/documentation run passed 186 tests with zero failures and skips. The portable suite at the earlier implementation checkpoint passed 80 tests. These are separate runs; use the pull request checks for exact-revision results.
+
+The released vault fixture downloads the official 4.2.0 archive from the public NuGet feed, verifies SHA-256 `e9656caa4274e3a5a3b671574edd8955a79c94626965d4bf3b783db68667db5b`, and uses its static modules to initialize the managed database. Both its tab and its dedicated worker read an encrypted row before the transition. After the candidate's public typed C# API converts the vault and reopens with the target key, each old client attempts a write. The fixture checks rejection and unchanged keys and indexes. Separate native scenarios exercise interruptions, retained authenticated recovery evidence and reopening without the source-suite module.
+
+The Linux full-trim test on checkpoint b19472a passed Chromium 151.0.7922.34, Firefox 153.0 and WebKit 26.5. The isolated build used .NET SDK 11.0.100 and the published 4.2.0 archive for the writer. The qualification server replaced only the candidate's static suite catalog for the two-cipher test; ordinary package tests load its production catalog.
+
+### Review dispositions to date
+
+- Exact-envelope comparisons reject unknown labeled fields, invalid shapes and suite substitution. Rotation journal validation also rejects an unrecognized top-level field.
+- A Firefox fixture initially propagated its intentionally rejected duplicate grant across the Playwright boundary. The fixture now catches that error in the originating page and checks the precise diagnostic while the suite still treats unrelated page errors as failures.
+- Offline local authentication detects changes to the current policy, evidence and transition state. Detecting wholesale replay of an earlier authentic backup needs an external freshness record or an explicit recovery policy.
+- Independent review identified the need to budget source proofs during retirement. The provider guide now covers both passes, retries and outstanding reservations and exposes a conservative unreserved-invocations getter.
