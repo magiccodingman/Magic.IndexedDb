@@ -28,6 +28,42 @@ Use opaque browser AES-GCM keys when feasible. Raw 32-byte provider values are
 accepted through the existing key wrapper. Neither raw keys nor decrypted values
 are written to rotation metadata or progress diagnostics.
 
+## Changing the data-encryption suite
+
+Normal managed rotation keeps the vault's suite. The production JavaScript
+catalog ships AES-256-GCM (`A256GCM`). Both a provider returning a usable key
+and a deployment containing the corresponding implementation are required.
+Incoming data cannot load an implementation or cause fallback to a different
+suite. Raw 32-byte provider values retain their released AES interpretation.
+
+A deployment qualifying another suite authorizes the exact source and target
+when starting the transition. For example, the browser fixture with two
+installed implementations uses these options:
+
+```csharp
+var options = new MagicKeyRotationOptions(targetKeyId, MagicKeyRotationMode.Exclusive)
+{
+    SuiteTransition = new MagicEncryptionSuiteTransition(sourceSuite, targetSuite)
+    {
+        FreshTargetKey = true
+    }
+};
+var status = await context.KeyRotation.RotateEncryptionKeyAsync(database, options);
+```
+
+Set `FreshTargetKey` only after the provider has generated an independent
+target key. A new label cannot establish that opaque keys for different
+algorithms contain independent secret material. Keep the admitting deployment
+and both keys available until `RetirementReady`. An interrupted transition
+resumes with the durable source and target pair. Reversing direction requires a
+new explicit authorization, fresh key and unused key ID.
+
+The public JavaScript options for a suite change are `expectedSourceSuite`,
+`expectedTargetSuite`, `freshTargetKey: true` and `mode: "exclusive"`, in
+addition to the normal target ID and recoverability attestation. The alternative
+XChaCha20-Poly1305 catalog used by qualification tests is excluded from NuGet
+packages. Choosing that ID in a stock installation will not enable it.
+
 ## Choose availability
 
 - **Exclusive** is the default. Ordinary operations on this vault reject while
