@@ -307,6 +307,17 @@ enum Magic.IndexedDb.MagicEncryptionState : System.IComparable, System.IConverti
   field static Magic.IndexedDb.MagicEncryptionState PolicyMismatch = 3
   field static Magic.IndexedDb.MagicEncryptionState Uninitialized = 0
   field static Magic.IndexedDb.MagicEncryptionState Unlocked = 2
+class Magic.IndexedDb.MagicEncryptionSuiteTransition : System.IEquatable<Magic.IndexedDb.MagicEncryptionSuiteTransition>
+  ctor Magic.IndexedDb.MagicEncryptionSuiteTransition(System.String Source, System.String Target)
+  method Magic.IndexedDb.MagicEncryptionSuiteTransition <Clone>$()
+  method System.Boolean Equals(Magic.IndexedDb.MagicEncryptionSuiteTransition other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method System.Void Deconstruct(out System.String Source, out System.String Target)
+  property System.Boolean FreshTargetKey { get; set; }
+  property System.String Source { get; set; }
+  property System.String Target { get; set; }
 enum Magic.IndexedDb.MagicKeyRotationMode : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
   field System.Int32 value__
   field static Magic.IndexedDb.MagicKeyRotationMode Exclusive = 0
@@ -320,6 +331,7 @@ class Magic.IndexedDb.MagicKeyRotationOptions : System.IEquatable<Magic.IndexedD
   method System.Int32 GetHashCode()
   method System.String ToString()
   method System.Void Deconstruct(out System.String TargetKeyId, out Magic.IndexedDb.MagicKeyRotationMode Mode, out System.Int32 BatchSize, out System.Boolean YieldBetweenBatches)
+  property Magic.IndexedDb.MagicEncryptionSuiteTransition SuiteTransition { get; set; }
   property Magic.IndexedDb.MagicKeyRotationMode Mode { get; set; }
   property System.Boolean YieldBetweenBatches { get; set; }
   property System.Int32 BatchSize { get; set; }
@@ -349,7 +361,9 @@ class Magic.IndexedDb.MagicKeyRotationStatus : System.IEquatable<Magic.IndexedDb
   property System.Nullable<Magic.IndexedDb.MagicKeyRotationMode> Mode { get; set; }
   property System.String RotationId { get; set; }
   property System.String SourceKeyId { get; set; }
+  property System.String SourceSuite { get; set; }
   property System.String TargetKeyId { get; set; }
+  property System.String TargetSuite { get; set; }
 enum Magic.IndexedDb.MagicNumericStorageMode : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
   field System.Int32 value__
   field static Magic.IndexedDb.MagicNumericStorageMode Legacy = 0
