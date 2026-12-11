@@ -117,6 +117,7 @@ jobs:
         env:
           PACKAGE_VERSION: ${{ steps.version.outputs.package_version }}
         run: |
+          python3 .github/scripts/verify-runtime-assets.py "artifacts/Magic.IndexedDb.$PACKAGE_VERSION.nupkg"
           python3 .github/scripts/validate_package_licenses.py --version "$PACKAGE_VERSION" --report artifacts/licensing.json \
             "artifacts/Magic.IndexedDb.$PACKAGE_VERSION.nupkg" "artifacts/Magic.IndexedDb.Cli.$PACKAGE_VERSION.nupkg"
 
