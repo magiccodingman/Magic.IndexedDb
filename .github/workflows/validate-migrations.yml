@@ -35,8 +35,11 @@ jobs:
         with:
           node-version: 24
 
+      - name: Install integrity-pinned qualification ciphers
+        run: npm ci --prefix tests/migrations/crypto-agility --ignore-scripts
+
       - name: Validate canonical JSON and portable document safety
-        run: node --test tests/migrations/protocol.test.mjs tests/migrations/protected-protocol.test.mjs tests/migrations/protected-adapter.test.mjs tests/migrations/registration.test.mjs tests/migrations/rotation-record.test.mjs tests/migrations/rotation-journal.test.mjs
+        run: node --test tests/migrations/protocol.test.mjs tests/migrations/protected-protocol.test.mjs tests/migrations/protected-adapter.test.mjs tests/migrations/registration.test.mjs tests/migrations/rotation-record.test.mjs tests/migrations/rotation-journal.test.mjs tests/migrations/crypto-agility/envelope.test.mjs
 
   packaged-cli:
     name: Packaged CLI contract
@@ -131,6 +134,9 @@ jobs:
       - name: Install browser on macOS
         if: ${{ runner.os == 'macOS' }}
         run: node tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/cli.js install ${{ matrix.browser }}
+
+      - name: Install integrity-pinned qualification ciphers
+        run: npm ci --prefix tests/migrations/crypto-agility --ignore-scripts
 
       - name: Verify the original MIT v1 compatibility engine
         working-directory: tests/migrations/fixtures/recovery-v1

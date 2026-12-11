@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { serveQualificationAsset } from './crypto-agility/serve.mjs';
 import { registerProtectedEngineTests } from './protected-engine-browser.mjs';
 import { registerProtectedRegistrationTests } from './protected-registration-browser.mjs';
 
@@ -1841,8 +1842,13 @@ const server = createServer(async (request, response) => {
             response.setHeader('Content-Type', fixture.type);
             response.end(fixture.body); return;
         }
+        const targetOnly = pathname.startsWith('/target-only/engine/');
+        const engineBase = targetOnly ? '/target-only/engine' : '/agility/engine';
+        if (await serveQualificationAsset(pathname, response, { engineBase, targetOnly })) return;
         let directory; let relative;
-        if (pathname.startsWith('/engine/')) {
+        if (pathname.startsWith(engineBase + '/')) {
+            directory = path.join(root, 'Magic.IndexedDb/wwwroot'); relative = pathname.slice(engineBase.length + 1);
+        } else if (pathname.startsWith('/engine/')) {
             directory = path.join(root, 'Magic.IndexedDb/wwwroot'); relative = pathname.slice('/engine/'.length);
         } else if (pathname.startsWith('/v1/') && process.env.MAGIC_V1_ENGINE) {
             directory = path.resolve(process.env.MAGIC_V1_ENGINE); relative = pathname.slice('/v1/'.length);
