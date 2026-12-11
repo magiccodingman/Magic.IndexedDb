@@ -469,6 +469,8 @@ internal class MagicDbFactory : IMagicIndexedDb, IMagicIndexedDbEncryptionLifecy
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(transition.Source);
             ArgumentException.ThrowIfNullOrWhiteSpace(transition.Target);
+            if (transition.Source != transition.Target && !transition.FreshTargetKey)
+                throw new ArgumentException("A suite transition requires independently generated target key material.", nameof(options));
             if (options.Mode != MagicKeyRotationMode.Exclusive)
                 throw new ArgumentException("An encryption suite transition requires exclusive access.", nameof(options));
         }

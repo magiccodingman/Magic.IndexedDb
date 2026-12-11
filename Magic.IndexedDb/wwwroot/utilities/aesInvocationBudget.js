@@ -40,6 +40,17 @@ async function transact(id, action) {
     } finally { database.close(); }
 }
 
+// The unreserved amount is a conservative planning figure. Live handles can
+// have already paid for additional invocations; these are never credited back.
+export async function getUnreservedAesInvocations(id) {
+    checkId(id);
+    return transact(id, (_, available) => {
+        if (!Number.isSafeInteger(available) || available < 0 || available > maximum)
+            throw new Error("MAGIC_GCM_GRANT_UNAVAILABLE: The AES-GCM allocation is missing or invalid.");
+        return available;
+    });
+}
+
 /// Call exactly once for a newly allocated generation on this device.
 export async function initializeAesInvocationGrant(id, allowance) {
     checkId(id);

@@ -81,6 +81,24 @@ public sealed class ProtectedMigrationFactoryTests
     }
 
     [TestMethod]
+    public async Task IncompleteSuiteAuthorizationFailsBeforeContactingProviderOrBrowser()
+    {
+        var browser = new Browser();
+        var provider = new Provider();
+        await using var factory = Create(browser, provider);
+        var options = new MagicKeyRotationOptions("next")
+            { SuiteTransition = new("A256GCM", "XChaCha20-Poly1305") };
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
+            factory.RotateEncryptionKeyAsync(Repository.Database, options));
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
+            factory.RotateEncryptionKeyAsync(Repository.Database,
+                options with { Mode = MagicKeyRotationMode.Online,
+                    SuiteTransition = options.SuiteTransition with { FreshTargetKey = true } }));
+        Assert.AreEqual(0, provider.Requests);
+        Assert.AreEqual(0, browser.Calls.Count);
+    }
+
+    [TestMethod]
     public async Task ExplicitBrowserCancellationReportsCancelled()
     {
         var browser = new Browser { MigrationDiagnostic = "MAGDB_CANCELLED: Migration was cancelled." };
