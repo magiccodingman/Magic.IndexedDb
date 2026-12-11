@@ -67,6 +67,7 @@ test('suite-aware progress requires the exact trusted key suites and retains ret
         priorSuites: ['RetiredFixtureSuite', 'A256GCM'] };
     const doc = await sealRotationJournal(suiteState, keys, vault, lease);
     assert.deepEqual(await verifyRotationJournal(doc, keys, vault, lease), suiteState);
+    await assert.rejects(verifyRotationJournal({ ...doc, unsupported: 1 }, keys, vault, lease), /STATE_INVALID/);
     for (const change of [{ targetSuite: 'OtherSuite' }, { sourceSuite: 'OtherSuite' },
         { priorSuites: ['OtherSuite', 'A256GCM'] }, { priorSuites: ['RetiredFixtureSuite'] }, { version: 1 }]) {
         await assert.rejects(verifyRotationJournal({ ...doc, state: { ...suiteState, ...change } }, keys, vault, lease), /STATE_INVALID/);

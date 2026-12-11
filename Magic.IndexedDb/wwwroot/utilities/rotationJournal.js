@@ -73,7 +73,9 @@ export async function sealRotationJournal(state, keys, vault, assertCurrent) {
 }
 
 export async function verifyRotationJournal(document, keys, vault, assertCurrent) {
-    const state = structuredClone(document?.state);
+    if (!document || Object.getPrototypeOf(document) !== Object.prototype || Object.keys(document).length !== 3 ||
+        !["state", "sourceSeal", "targetSeal"].every(name => Object.hasOwn(document, name))) throw invalidJournal();
+    const state = structuredClone(document.state);
     const value = canonicalState(state);
     const { source, target } = requiredKeys(state, keys);
     assertCurrent();
