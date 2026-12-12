@@ -2,6 +2,8 @@
 // runtime, DOM framework, fake IndexedDB implementation, or backend is involved.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { arch, platform, release, version as osVersion } from 'node:os';
 import { createServer } from 'node:http';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -1865,8 +1867,20 @@ const server = createServer(async (request, response) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 origin = `http://127.0.0.1:${server.address().port}`;
+function sourceRevision() {
+    const revision = spawnSync('git', ['rev-parse', '--show-toplevel', 'HEAD'], { cwd: root, encoding: 'utf8' });
+    const [top, sha] = (revision.stdout ?? '').trim().split('\n');
+    // A copied source archive can live under an unrelated parent repository.
+    if (revision.status !== 0 || top !== root || !/^[0-9a-f]{40,64}$/.test(sha)) return { sha: null, dirty: null };
+    const status = spawnSync('git', ['status', '--porcelain', '--', 'Magic.IndexedDb/wwwroot', 'tests/migrations'],
+        { cwd: root, encoding: 'utf8' });
+    return { sha, dirty: status.status === 0 ? Boolean(status.stdout.trim()) : null };
+}
 let browser;
-const report = { browser: browserName, v1Compatibility: Boolean(process.env.MAGIC_V1_ENGINE), startedAt: new Date().toISOString(), scenarios: [] };
+const source = sourceRevision();
+const report = { browser: browserName, sourceSha: source.sha, sourceDirty: source.dirty, githubSha: process.env.GITHUB_SHA ?? null,
+    nodeVersion: process.version, platform: { os: platform(), release: release(), version: osVersion(), architecture: arch() },
+    v1Compatibility: Boolean(process.env.MAGIC_V1_ENGINE), startedAt: new Date().toISOString(), scenarios: [] };
 try {
     browser = await playwright[browserName].launch({ headless: true,
         ...(process.env.MAGIC_BROWSER_EXECUTABLE ? { executablePath: process.env.MAGIC_BROWSER_EXECUTABLE } : {}) });
@@ -1907,6 +1921,7 @@ try {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));
     report.finishedAt = new Date().toISOString();
+    report.sourceAtFinish = sourceRevision();
     report.expected = expectedScenarioCount;
     report.executed = report.scenarios.length;
     report.skipped = 0;
