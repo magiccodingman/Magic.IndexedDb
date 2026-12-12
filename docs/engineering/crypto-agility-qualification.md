@@ -44,6 +44,8 @@ Both the Linux full-trim and AOT tests on checkpoint b19472a passed Chromium 151
 - Independent provisioning review required issuer trust to come from separate enrollment state. The fixture now verifies this with a same-strength substitute signer, plus offline reauthentication of a stored encrypted receipt.
 - Fresh and legacy enrollment now reject a non-AES origin before creating authenticated state. Suite-aware histories retain an AES origin even when reopening with a catalog that omits the retired AES implementation.
 
+- A separate reviewer issued 200 concurrent requests against a 31-invocation grant in two tabs. All three local engines admitted exactly 31 encryptions. Deleting a grant left previously paid local reservations usable; editing a spent entry to a valid positive integer allowed a further reservation. The guide now distinguishes ledger integrity and revocation from concurrency enforcement.
+
 ## Evidence and production boundaries
 
 The [resource report](crypto-agility-resources.md) records timings, retained-memory methodology and independent checks. The [provider guide](../guides/post-quantum-provisioning.md) distinguishes hybrid TLS with classical certificate authentication from signed hybrid OpenPGP delivery, covers versioning of KDF and wrapping policies, and identifies the independent-audit and device-custody prerequisites for production. Suite conversion, ordinary key rotation, unlock and CRUD measurements are also present in the native browser JSON artifacts. Every released-upgrade report identifies package, source, build mode, engine and platform.
