@@ -18,6 +18,7 @@ if (wasmDirectory) {
 }
 routes.set('/helper.js', ['text/javascript', helper]);
 routes.set('/', ['text/html', '<!doctype html><title>Local fixture</title>']);
+const enrollment = wasmDirectory ? JSON.parse(await readFile(path.join(wasmDirectory, 'enrollment.json'))) : undefined;
 let browser;
 try {
     browser = await driver.launch();
@@ -28,6 +29,7 @@ try {
         const response = routes.get(new URL(route.request().url()).pathname);
         return response ? route.fulfill({ contentType:response[0], body:response[1] }) : route.abort();
     });
+    await page.exposeFunction('disconnectFixture', () => page.context().setOffline(true));
     await page.goto('https://fixture.example/');
     const report = await page.evaluate(async () => {
         const { acquireProvisionedKey } = await import('/helper.js');
@@ -89,7 +91,7 @@ try {
         return { status, kem };
     });
     assert.equal(report.status.length, 17);
-    const rfc = wasmDirectory ? await page.evaluate(async () => {
+    const rfc = wasmDirectory ? await page.evaluate(async enrollment => {
         const { default: initialize, verify_fixture } = await import('/rfc.js');
         await initialize();
         const vectors = await (await fetch('/vectors')).json();
@@ -107,7 +109,7 @@ try {
         const badMessage = vectors.message.replace(/\n\n(.)/, (_, first) => '\n\n'+(first === 'A' ? 'B' : 'A'));
         if (badMessage === vectors.message) throw Error('Failed to alter vector');
         for (const [label, issuer, secret, message] of [
-            ['different ML-DSA-87 sender', decode(delivery.issuer), vectors.secret, vectors.message],
+            ['different ML-DSA-87 sender', decode(enrollment.issuer), vectors.secret, vectors.message],
             ['valid lower-strength envelope', vectors.otherIssuer, vectors.otherSecret, vectors.lowerProfile],
             ['other recipient', vectors.issuer, vectors.otherSecret, vectors.message],
             ['damaged message', vectors.issuer, vectors.secret, badMessage]
@@ -117,9 +119,9 @@ try {
         }
         const { acquireProvisionedKey } = await import('/helper.js');
         const request = { databaseName:'documents', accountScope:'account-a', keyId:'generation-2' };
-        const policy = { recipientId:delivery.recipientId, issuerId:delivery.issuerId, profile:'rfc9980-1024-87-v1' };
-        const receive = async () => {
-            const data = verify_fixture(bytes(vectors.secret), decode(delivery.issuer), bytes(delivery.message));
+        const policy = { recipientId:enrollment.recipientId, issuerId:enrollment.issuerId, profile:'rfc9980-1024-87-v1' };
+        const receive = async (message = delivery.message) => {
+            const data = verify_fixture(bytes(vectors.secret), decode(enrollment.issuer), bytes(message));
             const content = JSON.parse(new TextDecoder().decode(data));
             data.fill(0);
             const material = decode(content.DataKey);
@@ -128,22 +130,52 @@ try {
                     'AES-GCM', false, ['encrypt','decrypt']) };
             } finally { material.fill(0); }
         };
-        const delivered = await acquireProvisionedKey(request, policy, receive);
+        const deliveryStart = performance.now();
+        const delivered = await acquireProvisionedKey(request, policy, () => receive());
+        const deliveryMs = performance.now() - deliveryStart;
         const challenge = await crypto.subtle.decrypt({ name:'AES-GCM', iv:decode(delivery.nonce) },
             delivered, decode(delivery.challenge));
         if (new TextDecoder().decode(challenge) !== 'qualified data key') throw Error('Provisioned a different data key');
         status.push('independent signed Go delivery imported as opaque browser AES key');
         try {
-            await acquireProvisionedKey({ ...request, keyId:'generation-3' }, policy, receive);
+            await acquireProvisionedKey({ ...request, keyId:'generation-3' }, policy, () => receive());
             throw Error('Accepted replay under a different generation');
         } catch (error) {
             if (error.code !== 'MAGDB_PROVISIONING_BINDING_MISMATCH') throw error;
             status.push('authentic delivery rejected for a later generation');
         }
-        return { durationMs:duration, status };
-    }) : undefined;
-    if (rfc) assert.equal(rfc.status.length, 7);
-    console.log(JSON.stringify({ engine, version:browser.version(), expected:rfc ? 24 : 17,
+        try {
+            await acquireProvisionedKey(request, policy, () => receive(delivery.otherSigned));
+            throw Error('Accepted data signed by an unapproved issuer');
+        } catch (error) {
+            if (error.code !== 'MAGDB_PROVISIONING_FAILED') throw error;
+            status.push('independently pinned issuer rejects substitution');
+        }
+        // The application fixture retains only the signed, encrypted receipt.
+        // Load it from IndexedDB after disconnecting, then authenticate it again.
+        let reacquireMs;
+        const open = indexedDB.open('receipt-fixture', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('receipts');
+        const db = await new Promise((res, rej) => { open.onsuccess = () => res(open.result); open.onerror = () => rej(open.error); });
+        try {
+            const tx = db.transaction('receipts', 'readwrite');
+            tx.objectStore('receipts').put(delivery.message, 'current');
+            await new Promise((res, rej) => { tx.oncomplete = res; tx.onabort = () => rej(tx.error); });
+            await window.disconnectFixture();
+            const resumeStart = performance.now();
+            const get = db.transaction('receipts').objectStore('receipts').get('current');
+            const retained = await new Promise((res, rej) => { get.onsuccess = () => res(get.result); get.onerror = () => rej(get.error); });
+            const offline = await acquireProvisionedKey(request, policy, () => receive(retained));
+            reacquireMs = performance.now() - resumeStart;
+            const plain = await crypto.subtle.decrypt({ name:'AES-GCM', iv:decode(delivery.nonce) }, offline, decode(delivery.challenge));
+            if (new TextDecoder().decode(plain) !== 'qualified data key') throw Error('Offline key mismatch');
+            status.push('offline reacquisition verifies the stored encrypted receipt');
+        } finally { db.close(); }
+        return { vectorVerifyMs:duration, deliveryMs, offlineReacquireMs:reacquireMs,
+            deliveryBytes:bytes(delivery.message).length, status };
+    }, enrollment) : undefined;
+    if (rfc) assert.equal(rfc.status.length, 9);
+    console.log(JSON.stringify({ engine, version:browser.version(), expected:rfc ? 26 : 17,
         passed:report.status.length+(rfc?.status.length ?? 0), ...report, rfc9980:rfc }));
 } finally {
     await browser?.close();

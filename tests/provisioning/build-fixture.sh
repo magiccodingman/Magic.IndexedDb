@@ -43,4 +43,4 @@ cd "$fixture"
 curl --fail --silent --show-error --location https://www.rfc-editor.org/rfc/rfc9980.txt -o "$out/rfc9980.txt"
 # openPgpVectors verifies the RFC digest before returning its public test key.
 node --input-type=module -e 'import {openPgpVectors} from "./openpgp-vectors.mjs"; process.stdout.write((await openPgpVectors(process.argv[1])).issuer)' "$out/rfc9980.txt" |
-    (cd issuer && go run -mod=readonly .) > "$out/delivery.json"
+    (cd issuer && go run -mod=readonly . "$out/enrollment.json") > "$out/delivery.json"

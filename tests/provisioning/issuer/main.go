@@ -35,7 +35,7 @@ func main() {
 		DefaultHash: crypto.SHA512, AEADConfig: &packet.AEADConfig{DefaultMode: packet.AEADModeOCB}}
 	issuer, err := pgp.NewEntity("Fixture Issuer", "", "fixture@example.invalid", config)
 	check(err)
-	var public, message bytes.Buffer
+	var public bytes.Buffer
 	check(issuer.Serialize(&public))
 	k := make([]byte, 32)
 	_, err = rand.Read(k)
@@ -48,14 +48,30 @@ func main() {
 		DataKey []byte
 	}{binding, k})
 	check(err)
-	armored, err := armor.Encode(&message, "PGP MESSAGE", nil)
+	// A distinct, valid signer will assert exactly the approved issuer's identity
+	// in the signed body. Only the application's pinned verification key can
+	// distinguish the forged enrollment.
+	unapproved, err := pgp.NewEntity("Other Issuer", "", "other@example.invalid", config)
 	check(err)
-	envelope, err := pgp.Encrypt(armored, recipients, nil, []*pgp.Entity{issuer}, nil, config)
+	sign := func(sender *pgp.Entity) string {
+		var message bytes.Buffer
+		armored, err := armor.Encode(&message, "PGP MESSAGE", nil)
+		check(err)
+		envelope, err := pgp.Encrypt(armored, recipients, nil, []*pgp.Entity{sender}, nil, config)
+		check(err)
+		_, err = envelope.Write(content)
+		check(err)
+		check(envelope.Close())
+		check(armored.Close())
+		return message.String()
+	}
+	// Enrollment is provisioned to the test runner separately. Neither
+	// verification keys nor expected identities come from the delivery route.
+	enrollment, err := json.Marshal(map[string]any{
+		"issuer": public.Bytes(), "issuerId": binding["issuerId"], "recipientId": binding["recipientId"],
+	})
 	check(err)
-	_, err = envelope.Write(content)
-	check(err)
-	check(envelope.Close())
-	check(armored.Close())
+	check(os.WriteFile(os.Args[1], enrollment, 0600))
 	// A fixed-answer encryption challenge proves the browser received the
 	// intended random secret while keeping the browser key non-extractable.
 	// This fixture uses its key for this one challenge only.
@@ -68,7 +84,6 @@ func main() {
 	check(err)
 	challenge := aead.Seal(nil, nonce, []byte("qualified data key"), nil)
 	check(json.NewEncoder(os.Stdout).Encode(map[string]any{
-		"issuer": public.Bytes(), "message": message.String(), "nonce": nonce, "challenge": challenge,
-		"issuerId": binding["issuerId"], "recipientId": binding["recipientId"],
+		"message": sign(issuer), "otherSigned": sign(unapproved), "nonce": nonce, "challenge": challenge,
 	}))
 }
