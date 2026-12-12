@@ -38,3 +38,9 @@ npm ci --prefix tests/migrations/crypto-agility --ignore-scripts
 node E2eTest/benchmarks/encryption-envelope.mjs "$RELEASED_UTILITIES"
 node E2eTest/benchmarks/encryption-memory.mjs
 ```
+
+## Independent lifecycle checks
+
+An independent source review at `5712d6818895bd1ee1a3479af572907dbfcbf6b9` traced each rotation checkpoint to its two authenticated journal seals, the current policy fence and the transactional comparisons of expected metadata and prior record values. The reviewed changes reject unknown top-level journal fields and unknown version-2 envelope fields. The final scan uses the target key alone. The target-only qualification deployment omits the retired AES module and asserts that the fresh browser page made zero attempts to fetch it. The AES-only reverse deployment excludes the alternate implementation. The focused envelope, journal and record tests passed 16/16.
+
+Review of the offline provisioning fixture led to separating trusted enrollment material from the delivery object. The receiver now uses the independently supplied signer key when a second valid signer sends the same claimed issuer, identities and data. Independently rerunning the browser fixture on the revision above passed 26/26 on each of Chromium 151.0.7922.34, Firefox 153.0 and Linux WebKit 26.5. Each engine authenticated the RFC 9980 message, rejected the alternate signer and reopened the retained encrypted receipt after disconnect. Each reported unavailable native ML-KEM operations and used the pinned qualification WASM for OpenPGP. These runs exercise application-selected trust anchors. Deployment-specific identity, custody and snapshot freshness require separate evidence.
