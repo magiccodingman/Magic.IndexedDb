@@ -22,9 +22,17 @@ jobs:
           go-version: 1.27.5
           cache-dependency-path: tests/provisioning/issuer/go.sum
       - name: Verify Wycheproof ML-KEM-1024 vectors
-        run: node tests/provisioning/vectors.mjs
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/provisioning-vector-wasm/evidence
+          git rev-parse HEAD > artifacts/provisioning-vector-wasm/evidence/source-sha.txt
+          node tests/provisioning/vectors.mjs | tee artifacts/provisioning-vector-wasm/evidence/wycheproof.json
       - name: Exercise TLS 1.3 hybrid key delivery across independent TLS libraries
-        run: node tests/provisioning/tls-interop.mjs
+        shell: bash
+        run: |
+          set -o pipefail
+          node tests/provisioning/tls-interop.mjs | tee artifacts/provisioning-vector-wasm/evidence/tls.txt
       - name: Prepare the test-only WASM toolchain
         run: |
           rustup toolchain install 1.98.0 --profile minimal --target wasm32-unknown-unknown

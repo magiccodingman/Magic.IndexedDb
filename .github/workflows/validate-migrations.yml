@@ -148,11 +148,14 @@ jobs:
           path: artifacts/provisioning-vector-wasm
 
       - name: Qualify browser provisioning and authenticated delivery vectors
-        run: >-
-          node tests/provisioning/browser.mjs
-          ${{ matrix.browser }}
-          tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs
-          artifacts/provisioning-vector-wasm artifacts/provisioning-vector-wasm/rfc9980.txt
+        shell: bash
+        run: |
+          set -o pipefail
+          out="artifacts/migration-browser/${{ matrix.browser }}-${{ runner.os }}"
+          mkdir -p "$out"
+          node tests/provisioning/browser.mjs "${{ matrix.browser }}" \
+            tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs \
+            artifacts/provisioning-vector-wasm artifacts/provisioning-vector-wasm/rfc9980.txt | tee "$out/provisioning.json"
 
       - name: Verify the original MIT v1 compatibility engine
         working-directory: tests/migrations/fixtures/recovery-v1
