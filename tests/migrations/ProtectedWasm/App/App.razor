@@ -3,6 +3,7 @@
 @using Microsoft.JSInterop
 @inject IMagicEncryptionContexts Contexts
 @inject IJSRuntime Js
+@inject Microsoft.AspNetCore.Components.NavigationManager Navigation
 <output id="fixture-result" data-state="@state">@message</output>
 
 @code {
@@ -14,6 +15,13 @@
         try
         {
             await using var fixture = await Js.InvokeAsync<IJSObjectReference>("import", "./protected-fixture.mjs");
+            if (new Uri(Navigation.Uri).Query == "?suite-transition")
+            {
+                await ExerciseReleasedSuiteTransition();
+                state = "passed";
+                message = "Published vault converted and reopened using the target generation.";
+                return;
+            }
             await fixture.InvokeVoidAsync("seed");
             var context = await Activate("published-account");
             var encryption = context.Encryption;
@@ -228,6 +236,40 @@
             "The two-guard insert overwrote the existing key.");
         Require((await table.FirstOrDefaultAsync(row => row.Id == 23))?.Secret == large.Secret,
             "The existing-key conflict changed the encrypted record.");
+        await Contexts.DeactivateAsync();
+    }
+
+    private async Task ExerciseReleasedSuiteTransition()
+    {
+        var records = ProtectedRepository.RotationRecords;
+        var context = await Activate("published-account");
+        Require(await context.Encryption.EnsureUnlockedAsync(records), "Released vault failed to unlock.");
+        var database = await context.Database.Database(records);
+        var table = await database.Query<RotationRow>();
+        var before = (await table.ToListAsync()).OrderBy(row => row.Id).ToArray();
+        Require(before.Length == 3 && before.All(row => row.Secret == "Historical " + row.Id),
+            "The released vault was not populated.");
+        var completed = await context.KeyRotation.RotateEncryptionKeyAsync(records,
+            new("qualification-generation", BatchSize: 1)
+            {
+                SuiteTransition = new("A256GCM", "XChaCha20-Poly1305") { FreshTargetKey = true }
+            });
+        Require(completed.RetirementReady && completed.Converted == 3 && completed.Verified == 3 &&
+            completed.SourceSuite == "A256GCM" && completed.TargetSuite == "XChaCha20-Poly1305",
+            "Suite transition did not report verified target completion.");
+        await Contexts.DeactivateAsync();
+        FixtureKeys.RotationSourceAvailable = false;
+        FixtureKeys.RotationRequests.Clear();
+        context = await Activate("published-account");
+        Require(await context.Encryption.EnsureUnlockedAsync(records), "Suite transition did not reopen.");
+        Require(FixtureKeys.RotationRequests.SequenceEqual(new[] { "qualification-generation" }),
+            "Reopening depended on the retired key.");
+        database = await context.Database.Database(records);
+        table = await database.Query<RotationRow>();
+        var after = (await table.ToListAsync()).OrderBy(row => row.Id).ToArray();
+        Require(before.Select(row => (row.Id, row.Secret, row.Generation, row.Revision))
+            .SequenceEqual(after.Select(row => (row.Id, row.Secret, row.Generation, row.Revision))),
+            "The suite transition changed protected values.");
         await Contexts.DeactivateAsync();
     }
 

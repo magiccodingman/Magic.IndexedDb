@@ -37,12 +37,48 @@ Uncooperative raw IndexedDB writers require an application-owned cutover.
 Bind each rotation to the vault/account identity, original and target generations,
 verified schema/model identity, immutable mode and operation identity. A dual-key
 transition proof binds both keys to the same admission and progress state.
-A generation ID is a routing hint until AES-GCM authenticates the envelope
+A generation ID is a routing hint until the designated suite authenticates the envelope
 against its key and storage context. Retain authenticated generation lineage so
 a previously used ID cannot be bound to a different key. Detect modification,
 mismatched proof and checkpoint replacement relative to the admitted session.
 Restoring a complete internally consistent old storage snapshot cannot be
 detected without a trusted freshness anchor outside local storage.
+
+## Suite transition protocol
+
+The release catalog retains its authenticated AES-GCM envelope v1. The v1
+record wire bytes and original associated-data order remain stable. Suite-aware
+v2 envelopes bind the exact implementation ID and version into associated data.
+The algorithm is selected from the admitted key and the deployment's immutable
+catalog. Each envelope must agree with that selection before decryption.
+
+An existing v1 key-rotation journal binds two AES generations. A cross-suite
+transition uses rotation journal v2, adding `sourceSuite`, `targetSuite` and
+`priorSuites`. Both source and target authenticate the full document state.
+The policy-slot fence also binds all three fields. The current key suite must
+match the last authenticated historical generation. The durable checkpoints
+for rows and retained recovery evidence share the existing transactional pass.
+Cross-suite transitions require exclusive access and a fresh target generation.
+Reversing direction requires independent authorization of the reversed pair.
+
+Finalization persists policy document v3 with an ordered array of suite IDs
+parallel to generation IDs. Migration fences carrying this lineage also use
+policy-fence format v3. Future same-suite rotations preserve the complete
+lineage. The schema migration journal retains its existing format. Reading a
+retired suite ID in history never loads its implementation. Fresh provisioning and initial enrollment require the original AES suite.
+Policy documents or pre-suite migration fences authenticated by any other
+algorithm are rejected. Every suite-aware lineage begins with this AES origin.
+Existing vaults with ordinary v1/v2 policies continue on their released formats until a suite
+transition. A completed reverse transition to AES retains policy document v3,
+so old software cannot drop the history just because it supports the active
+record cipher again.
+
+The production catalog contains AES-256-GCM. Browser qualification builds
+install a second XChaCha20-Poly1305 implementation solely in test assets.
+Forward retirement tests deny all requests for the AES module before loading
+a target-only client. Reverse retirement tests deny qualification-module
+requests before loading the AES-only client. Neither case uses record
+round-trip equality alone to infer source independence.
 
 ## Access and transaction invariants
 

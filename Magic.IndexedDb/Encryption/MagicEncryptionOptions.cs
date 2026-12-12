@@ -44,7 +44,8 @@ public sealed class MagicEncryptionKey
         return new MagicEncryptionKey(key);
     }
 
-    /// <summary>References a browser-local AES-GCM CryptoKey. The provider owns the reference.</summary>
+    /// <summary>References a browser-local key accepted by the installed suite catalog. The provider owns the reference.</summary>
+    /// <remarks>The production catalog accepts AES-256-GCM CryptoKey objects and invocation-budgeted AES handles.</remarks>
     public static MagicEncryptionKey FromBrowserKey(IJSObjectReference key)
     {
         ArgumentNullException.ThrowIfNull(key);

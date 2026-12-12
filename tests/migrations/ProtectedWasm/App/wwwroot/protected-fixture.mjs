@@ -99,3 +99,10 @@ export function releaseRotationCrypto() {
     delete crypto.subtle.encrypt;
     releaseRotation?.();
 }
+
+// Only the suite-transition test host serves this module. The normal
+// deployment exercises the package's unmodified production catalog.
+export async function qualificationKey() {
+    const { importQualificationKey } = await import('/qualification/qualification-cipher.mjs');
+    return importQualificationKey(new Uint8Array(32).fill(182));
+}

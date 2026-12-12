@@ -1,9 +1,9 @@
-import { assertEncryptionKey, importEncryptionKey, encryptValue, decryptValue } from "../utilities/encryptionEnvelope.js";
+import { assertEncryptionKey, encryptionSuiteOf, importEncryptionKey, encryptValue, decryptValue } from "../utilities/encryptionEnvelope.js";
 import { openRecord, sealRecord } from "../utilities/encryptionRecord.js";
 import { encryptionMetadataStore, encryptionMetadataKey } from "../utilities/encryptionPolicy.js";
 import { portableProtectionPolicy, matchesProtectionFingerprint } from "../utilities/protectionPolicy.js";
 import { canonicalJson, metadataStore, MigrationError } from "./protocol.js";
-import { parsePolicyDocument, serializePolicyDocument, validLineage } from "../utilities/encryptionPolicyDocument.js";
+import { activePolicySuite, parsePolicyDocument, serializePolicyDocument, validLineage } from "../utilities/encryptionPolicyDocument.js";
 
 export const protectedStateKey = "migration-state";
 export const recoveryEvidenceKey = id => "recovery:" + id;
@@ -11,13 +11,7 @@ export const retainedRecoveries = ready => ready.history.filter(entry => entry.o
 const adapters = new WeakSet();
 export function isProtectedMigrationAdapter(value) { return adapters.has(value); }
 
-export function equalEnvelope(left, right) {
-    if (!left || !right || left.version !== right.version || left.keyId !== right.keyId ||
-        !(left.nonce instanceof Uint8Array) || !(right.nonce instanceof Uint8Array) ||
-        !(left.ciphertext instanceof ArrayBuffer) || !(right.ciphertext instanceof ArrayBuffer)) return false;
-    const same = (a, b) => a.byteLength === b.byteLength && a.every((value, index) => value === b[index]);
-    return same(left.nonce, right.nonce) && same(new Uint8Array(left.ciphertext), new Uint8Array(right.ciphertext));
-}
+export { equalEnvelope } from "../utilities/encryptionPolicy.js";
 
 // Journal authentication must preserve native cursor values. JSON.stringify alone
 // loses binary keys and conflates Dates with strings. Every node is tagged so a
@@ -93,7 +87,7 @@ export async function createProtectedMigrationAdapter(options) {
         key = bytes === null ? input : await importEncryptionKey(bytes);
         assertEncryptionKey(key);
     } catch {
-        throw error("MAGDB_AUTHORIZATION_REJECTED", "A usable AES-GCM key is required.");
+        throw error("MAGDB_AUTHORIZATION_REJECTED", "A supported data-encryption key is required.");
     } finally { bytes?.fill(0); }
     assertCurrent();
     const context = (primaryKey, store = encryptionMetadataStore) => ({ database: name, account, store, primaryKey, member: null });
@@ -119,9 +113,14 @@ export async function createProtectedMigrationAdapter(options) {
         return envelope;
     };
     let lineage = null;
+    const suite = encryptionSuiteOf(key);
+    const assertPolicySuite = history => {
+        if (activePolicySuite(history) !== suite)
+            throw error("MAGDB_PROTECTION_POLICY_MISMATCH", "The data-encryption suite differs from the authenticated policy history.");
+    };
     const fenceValue = (binding, history = lineage) => canonicalJson(history === null
         ? ["Magic.IndexedDb/migration-fence", 1, binding]
-        : ["Magic.IndexedDb/migration-fence", 2, binding, history]);
+        : ["Magic.IndexedDb/migration-fence", history.suites ? 3 : 2, binding, history]);
     const recoveryContext = entry => context(recoveryEvidenceKey(entry.recovery.id), metadataStore);
     async function openRecoveryEvidence(envelope, entry, acceptLegacy) {
         let value;
@@ -135,12 +134,14 @@ export async function createProtectedMigrationAdapter(options) {
     }
     const adapter = Object.freeze({
         name, account, keyId, signal, assertCurrent,
+        assertEnrollmentSupported: () => assertPolicySuite(null),
         fingerprint: schema => portableProtectionPolicy(schema).policyFingerprint,
         async verifyPolicy(envelope, schema, { legacyOnly = false } = {}) {
             const value = await decrypt(envelope, context(encryptionMetadataKey), "MAGDB_AUTHORIZATION_REJECTED");
             const parsed = parsePolicyDocument(value, keyId);
             if (!parsed || !matchesProtectionFingerprint(parsed.fingerprint, schema))
                 throw error("MAGDB_PROTECTION_POLICY_MISMATCH", "The authenticated protection policy differs from the installed model.");
+            assertPolicySuite(parsed.lineage);
             // A valid managed sentinel is evidence that authenticated history
             // already existed. Removing its journal/proof must never turn it
             // back into an adoptable legacy vault and replay old transforms.
@@ -156,13 +157,18 @@ export async function createProtectedMigrationAdapter(options) {
         },
         get keyLineage() { return structuredClone(lineage); },
         createPolicy(schema) {
+            assertPolicySuite(lineage);
             const fingerprint = portableProtectionPolicy(schema).policyFingerprint;
             return encrypt(serializePolicyDocument(fingerprint, lineage), context(encryptionMetadataKey));
         },
-        createFence: binding => encrypt(fenceValue(binding), context(encryptionMetadataKey)),
+        createFence(binding) {
+            assertPolicySuite(lineage);
+            return encrypt(fenceValue(binding), context(encryptionMetadataKey));
+        },
         async authenticateFence(envelope, binding) {
             const actual = await decrypt(envelope, context(encryptionMetadataKey), "MAGDB_AUTHORIZATION_REJECTED");
             if (actual === fenceValue(binding, null)) {
+                assertPolicySuite(null);
                 lineage = null;
                 return;
             }
@@ -171,6 +177,7 @@ export async function createProtectedMigrationAdapter(options) {
             const history = Array.isArray(parsed) && parsed.length === 4 && validLineage(parsed[3], keyId) ? parsed[3] : null;
             if (!history || actual !== fenceValue(binding, history))
                 throw error("MAGDB_PROTECTION_STATE_INVALID", "The authenticated migration fence does not match the interrupted edge.");
+            assertPolicySuite(history);
             lineage = history;
         },
         sealState: state => encrypt(stateValue(state), context(protectedStateKey)),

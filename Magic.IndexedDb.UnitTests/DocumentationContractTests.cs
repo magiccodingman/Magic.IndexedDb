@@ -148,6 +148,7 @@ public sealed partial class DocumentationContractTests
         var relative = Path.GetRelativePath(repositoryRoot, path).Replace('\\', '/');
         return relative.StartsWith(".git/", StringComparison.Ordinal) ||
                relative.Contains("/bin/", StringComparison.Ordinal) ||
+               relative.Contains("/node_modules/", StringComparison.Ordinal) ||
                relative.Contains("/obj/", StringComparison.Ordinal) ||
                relative.Contains("/TestResults/", StringComparison.Ordinal);
     }

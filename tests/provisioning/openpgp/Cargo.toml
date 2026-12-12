@@ -1,0 +1,12 @@
+[package]
+name = "magic-provisioning-vector-qualification"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+pgp = { version = "=0.22.1", default-features = false, features = ["pqc", "wasm"] }
+wasm-bindgen = "=0.2.100"

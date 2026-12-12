@@ -12,7 +12,18 @@ public sealed record MagicKeyRotationOptions(
     string TargetKeyId,
     MagicKeyRotationMode Mode = MagicKeyRotationMode.Exclusive,
     int BatchSize = 128,
-    bool YieldBetweenBatches = false);
+    bool YieldBetweenBatches = false)
+{
+    /// <summary>Explicitly authorizes a particular ordered pair of suites for an exclusive transition.</summary>
+    public MagicEncryptionSuiteTransition? SuiteTransition { get; init; }
+}
+
+/// <summary>Suite identities must match the actual provider keys. Reversing a transition requires a new authorization.</summary>
+public sealed record MagicEncryptionSuiteTransition(string Source, string Target)
+{
+    /// <summary>The application attests its provider generated independent, fresh target key material.</summary>
+    public bool FreshTargetKey { get; init; }
+}
 
 public enum MagicKeyRotationPhase
 {
@@ -35,7 +46,22 @@ public sealed record MagicKeyRotationStatus(
     long Verified,
     bool ReadsAllowed,
     bool WritesAllowed,
-    bool RetirementReady);
+    bool RetirementReady)
+{
+    // Keep ordinary rotations equal to records constructed via the released
+    // positional API. Only alternative-suite identities need additional state.
+    public string? SourceSuite
+    {
+        get => field ?? (SourceKeyId is null ? null : "A256GCM");
+        init => field = value == "A256GCM" ? null : value;
+    }
+
+    public string? TargetSuite
+    {
+        get => field ?? (TargetKeyId is null ? null : "A256GCM");
+        init => field = value == "A256GCM" ? null : value;
+    }
+}
 
 /// <summary>Opt in to dynamic generation lookup and attest restart recovery of both keys.</summary>
 public interface IMagicEncryptionRotationKeyProvider : IMagicEncryptionKeyProvider

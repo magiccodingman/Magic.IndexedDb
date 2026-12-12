@@ -12,6 +12,7 @@ if [[ -n "$(ls -A "$out")" ]]; then
     exit 1
 fi
 mkdir -p "$out/feed"
+bash "$fixture/stage-released-suite.sh" "$out/published/released-4.2.0"
 versions=("$@")
 if (( ${#versions[@]} == 0 )); then
     versions=(2.0.1 2.0.2 2.0.3 2.0.4 2.0.5 2.0.6 2.0.7)

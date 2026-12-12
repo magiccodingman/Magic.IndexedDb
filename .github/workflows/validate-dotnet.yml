@@ -53,6 +53,7 @@ jobs:
           runtime="artifacts/package/Magic.IndexedDb.$version.nupkg"
           cli="artifacts/package/Magic.IndexedDb.Cli.$version.nupkg"
           python3 .github/scripts/validate_package_licenses.py --version "$version" --report artifacts/package/licensing.json "$runtime" "$cli"
+          python3 .github/scripts/verify-runtime-assets.py "$runtime"
           python3 .github/scripts/test-package-licenses.py "$version" "$runtime" "$cli"
 
       - name: Verify package contents
