@@ -60,3 +60,36 @@ test('admission rejects two non-extractable references to the same key material'
     await assert.rejects(assertDistinctRotationKeys(first, second, 'original', vault, lease), /KEY_REUSED/);
     await assertDistinctRotationKeys(first, keys.get('new'), 'original', vault, lease);
 });
+
+test('suite-aware progress requires the exact trusted key suites and retains retired identifiers without loading them', async () => {
+    const priorKeyIds = ['origin', 'retired-key', 'old'];
+    const suiteState = { ...state, version: 2, sourceSuite: 'A256GCM', targetSuite: 'A256GCM', priorKeyIds,
+        priorSuites: ['A256GCM', 'RetiredFixtureSuite', 'A256GCM'] };
+    const doc = await sealRotationJournal(suiteState, keys, vault, lease);
+    assert.deepEqual(await verifyRotationJournal(doc, keys, vault, lease), suiteState);
+    await assert.rejects(verifyRotationJournal({ ...doc, unsupported: 1 }, keys, vault, lease), /STATE_INVALID/);
+    for (const change of [{ targetSuite: 'OtherSuite' }, { sourceSuite: 'OtherSuite' },
+        { priorSuites: ['A256GCM', 'OtherSuite', 'A256GCM'] }, { priorSuites: ['RetiredFixtureSuite'] }, { version: 1 }]) {
+        await assert.rejects(verifyRotationJournal({ ...doc, state: { ...suiteState, ...change } }, keys, vault, lease), /STATE_INVALID/);
+    }
+});
+
+test('suite lineage format and policy snapshot comparison reject downgrade and suite substitutions', async () => {
+    const { serializePolicyDocument, parsePolicyDocument } = await import('../../Magic.IndexedDb/wwwroot/utilities/encryptionPolicyDocument.js');
+    const { equalEnvelope } = await import('../../Magic.IndexedDb/wwwroot/utilities/encryptionPolicy.js');
+    const lineage = { generations: ['origin', 'a', 'b'], suites: ['A256GCM', 'FormerSuite', 'A256GCM'],
+        completed: { rotationId: 'attempt', converted: 4, verified: 4 } };
+    const policy = serializePolicyDocument('schema', lineage);
+    assert.equal(JSON.parse(policy)[1], 3);
+    assert.deepEqual(parsePolicyDocument(policy, 'b'), { fingerprint: 'schema', lineage });
+    const downgraded = JSON.parse(policy);
+    downgraded[1] = 2;
+    assert.equal(parsePolicyDocument(JSON.stringify(downgraded), 'b'), null);
+    const bad = { ...lineage, suites: ['FormerSuite'] };
+    assert.equal(parsePolicyDocument(serializePolicyDocument('schema', bad), 'b'), null);
+    const proof = { version: 2, suite: 'A', keyId: 'b', nonce: new Uint8Array(12), ciphertext: new ArrayBuffer(16) };
+    assert.equal(equalEnvelope(proof, structuredClone(proof)), true);
+    assert.equal(equalEnvelope(proof, { ...proof, suite: 'B' }), false);
+    assert.equal(equalEnvelope(proof, { ...proof, ignored: 1 }), false);
+    assert.equal(equalEnvelope(proof, { ...proof, version: 1 }), false);
+});

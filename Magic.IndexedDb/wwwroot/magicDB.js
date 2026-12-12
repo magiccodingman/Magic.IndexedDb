@@ -82,7 +82,7 @@ async function authorizeProtectedMigration(registration, keyId, input, initializ
             key = input instanceof Uint8Array ? await importEncryptionKey(input) : input;
             assertEncryptionKey(key);
         } catch {
-            throw new Error("MAGIC_ENCRYPTION_INVALID_KEY: The provider did not supply a usable AES-GCM key.");
+            throw new Error("MAGIC_ENCRYPTION_INVALID_KEY: The provider did not supply a supported encryption key.");
         }
         authorization.assertCurrent();
         authorization.key = key;
@@ -338,6 +338,7 @@ function notifyRotation(registration, status) {
 function rotationStatus(document) {
     const { rotationId, sourceKeyId, targetKeyId, mode, phase, paused, converted, verified } = document.state;
     return { rotationId, sourceKeyId, targetKeyId, mode, phase, paused, converted, verified, retirementReady: false,
+        sourceSuite: document.state.sourceSuite ?? "A256GCM", targetSuite: document.state.targetSuite ?? "A256GCM",
         readsAllowed: mode !== "exclusive", writesAllowed: mode === "online" && phase === "converting" };
 }
 
@@ -400,6 +401,7 @@ export async function getManagedKeyRotationStatus(name) {
     const lineage = managed.authorization.adapter.keyLineage;
     return lineage ? { phase: "completed", rotationId: lineage.completed.rotationId,
         sourceKeyId: lineage.generations.at(-2), targetKeyId: lineage.generations.at(-1),
+        sourceSuite: lineage.suites?.at(-2) ?? "A256GCM", targetSuite: lineage.suites?.at(-1) ?? "A256GCM",
         converted: lineage.completed.converted, verified: lineage.completed.verified, retirementReady: true,
         readsAllowed: true, writesAllowed: true } : { phase: "not-started", retirementReady: false, readsAllowed: true, writesAllowed: true };
 }
@@ -515,6 +517,8 @@ export async function rotateManagedEncryptionKey(name, options, targetInput) {
         if (options.targetKeyId === authorization.keyId)
             throw new Error("MAGIC_ROTATION_KEY_REUSED: The target key identifier is already active.");
         const active = await admitRotation({ ...context, targetKeyId: options.targetKeyId,
+            expectedSourceSuite: options.expectedSourceSuite, expectedTargetSuite: options.expectedTargetSuite,
+            freshTargetKey: options.freshTargetKey,
             mode: options.mode ?? "exclusive", recoverable: options.recoverable });
         return { active, context };
     });

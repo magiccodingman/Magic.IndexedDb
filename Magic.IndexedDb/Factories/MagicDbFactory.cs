@@ -465,6 +465,15 @@ internal class MagicDbFactory : IMagicIndexedDb, IMagicIndexedDbEncryptionLifecy
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.TargetKeyId);
+        if (options.SuiteTransition is { } transition)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(transition.Source);
+            ArgumentException.ThrowIfNullOrWhiteSpace(transition.Target);
+            if (transition.Source != transition.Target && !transition.FreshTargetKey)
+                throw new ArgumentException("A suite transition requires independently generated target key material.", nameof(options));
+            if (options.Mode != MagicKeyRotationMode.Exclusive)
+                throw new ArgumentException("An encryption suite transition requires exclusive access.", nameof(options));
+        }
         if (_keyProvider is not IMagicEncryptionRotationKeyProvider provider)
             throw new InvalidOperationException("The application must provide a rotation-capable encryption key provider.");
         if (!await EnsureUnlockedAsync(database, cancellationToken))
@@ -496,6 +505,12 @@ internal class MagicDbFactory : IMagicIndexedDb, IMagicIndexedDbEncryptionLifecy
             ["recoverable"] = true,
             ["authorizationId"] = admission.GetProperty("authorizationId").GetString()
         };
+        if (options.SuiteTransition is { } suites)
+        {
+            payload["expectedSourceSuite"] = suites.Source;
+            payload["expectedTargetSuite"] = suites.Target;
+            payload["freshTargetKey"] = suites.FreshTargetKey;
+        }
         return await StartRotationAsync(module, configuration.Route, payload, key).WaitAsync(cancellationToken);
     }
 
@@ -583,7 +598,11 @@ internal class MagicDbFactory : IMagicIndexedDb, IMagicIndexedDbEncryptionLifecy
             _ => null
         };
         return new(phase, String("rotationId"), String("sourceKeyId"), String("targetKeyId"), mode, Flag("paused"),
-            Count("converted"), Count("verified"), Flag("readsAllowed"), Flag("writesAllowed"), Flag("retirementReady"));
+            Count("converted"), Count("verified"), Flag("readsAllowed"), Flag("writesAllowed"), Flag("retirementReady"))
+        {
+            SourceSuite = String("sourceSuite"),
+            TargetSuite = String("targetSuite")
+        };
     }
 
     private EncryptionUnlock GetUnlock(IndexedDbSet database)

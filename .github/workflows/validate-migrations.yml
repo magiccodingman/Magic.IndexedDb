@@ -20,6 +20,9 @@ env:
   DOTNET_NOLOGO: true
 
 jobs:
+  provisioning:
+    uses: ./.github/workflows/validate-provisioning.yml
+
   protocol-contract:
     name: Portable migration documents
     runs-on: ubuntu-latest
@@ -35,8 +38,11 @@ jobs:
         with:
           node-version: 24
 
+      - name: Install integrity-pinned qualification ciphers
+        run: npm ci --prefix tests/migrations/crypto-agility --ignore-scripts
+
       - name: Validate canonical JSON and portable document safety
-        run: node --test tests/migrations/protocol.test.mjs tests/migrations/protected-protocol.test.mjs tests/migrations/protected-adapter.test.mjs tests/migrations/registration.test.mjs tests/migrations/rotation-record.test.mjs tests/migrations/rotation-journal.test.mjs
+        run: node --test tests/migrations/protocol.test.mjs tests/migrations/protected-protocol.test.mjs tests/migrations/protected-adapter.test.mjs tests/migrations/registration.test.mjs tests/migrations/rotation-record.test.mjs tests/migrations/rotation-journal.test.mjs tests/migrations/crypto-agility/envelope.test.mjs
 
   packaged-cli:
     name: Packaged CLI contract
@@ -80,7 +86,7 @@ jobs:
 
   migration-browser:
     name: Migrations ${{ matrix.name }}
-    needs: packaged-cli
+    needs: [packaged-cli, provisioning]
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -131,6 +137,25 @@ jobs:
       - name: Install browser on macOS
         if: ${{ runner.os == 'macOS' }}
         run: node tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/cli.js install ${{ matrix.browser }}
+
+      - name: Install integrity-pinned qualification ciphers
+        run: npm ci --prefix tests/migrations/crypto-agility --ignore-scripts
+
+      - name: Download independently built provisioning vectors
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: provisioning-vector-wasm
+          path: artifacts/provisioning-vector-wasm
+
+      - name: Qualify browser provisioning and authenticated delivery vectors
+        shell: bash
+        run: |
+          set -o pipefail
+          out="artifacts/migration-browser/${{ matrix.browser }}-${{ runner.os }}"
+          mkdir -p "$out"
+          node tests/provisioning/browser.mjs "${{ matrix.browser }}" \
+            tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs \
+            artifacts/provisioning-vector-wasm artifacts/provisioning-vector-wasm/rfc9980.txt | tee "$out/provisioning.json"
 
       - name: Verify the original MIT v1 compatibility engine
         working-directory: tests/migrations/fixtures/recovery-v1
@@ -248,12 +273,21 @@ jobs:
         run: |
           set -o pipefail
           driver=tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs
+          npm ci --prefix tests/migrations/crypto-agility --ignore-scripts
           fixture=artifacts/released-upgrade
           status=0
           for mode in trimmed aot; do
             node tests/migrations/ReleasedUpgrade/run.mjs "$fixture" "$driver" "$BROWSER" "$mode" 2>&1 | tee "$fixture/$mode.log" || status=1
           done
           exit "$status"
+      - name: Measure interleaved released and candidate CRUD and retained browser memory
+        if: matrix.browser == 'chromium'
+        env:
+          MAGIC_BENCHMARK_DRIVER: tests/migrations/BrowserDriver/bin/Release/net11.0/.playwright/package/index.mjs
+        run: |
+          fixture=artifacts/released-upgrade
+          node E2eTest/benchmarks/encryption-envelope.mjs "$fixture/published/released-4.2.0/staticwebassets/utilities" > "$fixture/crypto-crud.json"
+          node E2eTest/benchmarks/encryption-memory.mjs > "$fixture/crypto-memory.json"
       - name: Upload execution reports
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -263,6 +297,7 @@ jobs:
             artifacts/released-upgrade/build.json
             artifacts/released-upgrade/upgrade-*.json
             artifacts/released-upgrade/*.log
+            artifacts/released-upgrade/crypto-*.json
           if-no-files-found: error
           overwrite: true
 

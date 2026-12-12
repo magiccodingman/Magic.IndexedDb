@@ -2,10 +2,14 @@
 // runtime, DOM framework, fake IndexedDB implementation, or backend is involved.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { arch, platform, release, version as osVersion } from 'node:os';
 import { createServer } from 'node:http';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { registerInvocationBudgetTests } from './crypto-agility/invocation-browser.mjs';
+import { serveQualificationAsset } from './crypto-agility/serve.mjs';
 import { registerProtectedEngineTests } from './protected-engine-browser.mjs';
 import { registerProtectedRegistrationTests } from './protected-registration-browser.mjs';
 
@@ -121,6 +125,7 @@ function appendRevision(plan, after, operations, mode = 'atomic') {
 }
 
 function test(name, run) { tests.push({ name, run }); }
+registerInvocationBudgetTests(test, loadPage);
 
 async function loadPage(context) {
     const page = await context.newPage();
@@ -1812,11 +1817,12 @@ test('indexed first and last start their requests inside the native read transac
 registerProtectedEngineTests({ test, schema, bundle, copy, inspect, read, loadPage, recoveryPackage,
     appendRevision, jsonAsset, assets, cliFixture, getOrigin: () => origin });
 registerProtectedRegistrationTests({ test, schema, bundle, jsonAsset, copy, registrationStore, inspect, appendRevision, assets });
-const expectedScenarioCount = (cliFixture ? 144 : 140) + (process.env.MAGIC_ROTATION_BENCHMARK === "1" ? 9 : 0);
+const expectedScenarioCount = (cliFixture ? 150 : 146) + (process.env.MAGIC_ROTATION_BENCHMARK === "1" ? 9 : 0);
 assert.equal(tests.length, expectedScenarioCount, 'Unexpected migration scenario count.');
 
 if (listOnly) {
-    console.log(JSON.stringify(tests.map(scenario => scenario.name)));
+    const names = JSON.stringify(tests.map(scenario => scenario.name)) + '\n';
+    await new Promise((resolve, reject) => process.stdout.write(names, error => error ? reject(error) : resolve()));
     process.exit(0);
 }
 await access(playwrightEntry);
@@ -1841,8 +1847,13 @@ const server = createServer(async (request, response) => {
             response.setHeader('Content-Type', fixture.type);
             response.end(fixture.body); return;
         }
+        const targetOnly = pathname.startsWith('/target-only/engine/');
+        const engineBase = targetOnly ? '/target-only/engine' : '/agility/engine';
+        if (await serveQualificationAsset(pathname, response, { engineBase, targetOnly })) return;
         let directory; let relative;
-        if (pathname.startsWith('/engine/')) {
+        if (pathname.startsWith(engineBase + '/')) {
+            directory = path.join(root, 'Magic.IndexedDb/wwwroot'); relative = pathname.slice(engineBase.length + 1);
+        } else if (pathname.startsWith('/engine/')) {
             directory = path.join(root, 'Magic.IndexedDb/wwwroot'); relative = pathname.slice('/engine/'.length);
         } else if (pathname.startsWith('/v1/') && process.env.MAGIC_V1_ENGINE) {
             directory = path.resolve(process.env.MAGIC_V1_ENGINE); relative = pathname.slice('/v1/'.length);
@@ -1856,8 +1867,20 @@ const server = createServer(async (request, response) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 origin = `http://127.0.0.1:${server.address().port}`;
+function sourceRevision() {
+    const revision = spawnSync('git', ['rev-parse', '--show-toplevel', 'HEAD'], { cwd: root, encoding: 'utf8' });
+    const [top, sha] = (revision.stdout ?? '').trim().split('\n');
+    // A copied source archive can live under an unrelated parent repository.
+    if (revision.status !== 0 || top !== root || !/^[0-9a-f]{40,64}$/.test(sha)) return { sha: null, dirty: null };
+    const status = spawnSync('git', ['status', '--porcelain', '--', 'Magic.IndexedDb/wwwroot', 'tests/migrations'],
+        { cwd: root, encoding: 'utf8' });
+    return { sha, dirty: status.status === 0 ? Boolean(status.stdout.trim()) : null };
+}
 let browser;
-const report = { browser: browserName, v1Compatibility: Boolean(process.env.MAGIC_V1_ENGINE), startedAt: new Date().toISOString(), scenarios: [] };
+const source = sourceRevision();
+const report = { browser: browserName, sourceSha: source.sha, sourceDirty: source.dirty, githubSha: process.env.GITHUB_SHA ?? null,
+    nodeVersion: process.version, platform: { os: platform(), release: release(), version: osVersion(), architecture: arch() },
+    v1Compatibility: Boolean(process.env.MAGIC_V1_ENGINE), startedAt: new Date().toISOString(), scenarios: [] };
 try {
     browser = await playwright[browserName].launch({ headless: true,
         ...(process.env.MAGIC_BROWSER_EXECUTABLE ? { executablePath: process.env.MAGIC_BROWSER_EXECUTABLE } : {}) });
@@ -1874,15 +1897,15 @@ try {
         try {
             page = await loadPage(context);
             // A hard per-scenario deadline means a blocked upgrade cannot hang CI.
-            let timer;
+            let timer, result;
             try {
-                await Promise.race([scenario.run({ page, context }), new Promise((_, reject) => {
+                result = await Promise.race([scenario.run({ page, context }), new Promise((_, reject) => {
                     const timeout = scenario.name.startsWith('rotation benchmark:') ? 900_000 : 35_000;
                     timer = setTimeout(() => reject(new Error(`Scenario exceeded ${timeout / 1000} seconds.`)), timeout);
                 })]);
             } finally { clearTimeout(timer); }
             if (pageErrors.length) throw new Error('Unhandled browser error:\n' + pageErrors.join('\n'));
-            report.scenarios.push({ name: scenario.name, state: 'passed', milliseconds: Math.round(performance.now() - started) });
+            report.scenarios.push({ name: scenario.name, state: 'passed', milliseconds: Math.round(performance.now() - started), ...(result?.metrics ? { metrics: result.metrics } : {}) });
             console.log(`PASS ${scenario.name}`);
         } catch (error) {
             report.scenarios.push({ name: scenario.name, state: 'failed', milliseconds: Math.round(performance.now() - started), error: error.stack ?? String(error) });
@@ -1898,6 +1921,7 @@ try {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));
     report.finishedAt = new Date().toISOString();
+    report.sourceAtFinish = sourceRevision();
     report.expected = expectedScenarioCount;
     report.executed = report.scenarios.length;
     report.skipped = 0;

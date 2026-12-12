@@ -24,6 +24,8 @@ public sealed class FixtureKeys(IJSRuntime runtime) : IMagicEncryptionRotationKe
         if (request.DatabaseName == ProtectedRepository.RotationRecords.DatabaseName)
         {
             RotationRequests.Add(request.KeyId);
+            if (request.KeyId == "qualification-generation")
+                return GetQualificationKeyAsync(cancellationToken);
             byte? key = request.KeyId switch
             {
                 "rotation-source" when RotationSourceAvailable => 71,
@@ -37,7 +39,15 @@ public sealed class FixtureKeys(IJSRuntime runtime) : IMagicEncryptionRotationKe
             ? MagicEncryptionKey.FromBytes(Enumerable.Repeat(value, 32).ToArray()) : null);
     }
 
+    private async ValueTask<MagicEncryptionKey?> GetQualificationKeyAsync(CancellationToken cancellationToken)
+    {
+        await using var fixture = await runtime.InvokeAsync<IJSObjectReference>(
+            "import", cancellationToken, "./protected-fixture.mjs");
+        var reference = await fixture.InvokeAsync<IJSObjectReference>("qualificationKey", cancellationToken);
+        return MagicEncryptionKey.FromBrowserKey(reference);
+    }
+
     public ValueTask<bool> CanReacquireKeysAsync(MagicEncryptionKeyRequest source, MagicEncryptionKeyRequest target,
         CancellationToken cancellationToken) => ValueTask.FromResult(
-            source.KeyId == "rotation-source" && target.KeyId == "rotation-target");
+            source.KeyId == "rotation-source" && target.KeyId is ("rotation-target" or "qualification-generation"));
 }
