@@ -44,3 +44,34 @@ node E2eTest/benchmarks/encryption-memory.mjs
 An independent source review at `5712d6818895bd1ee1a3479af572907dbfcbf6b9` traced each rotation checkpoint to its two authenticated journal seals, the current policy fence and the transactional comparisons of expected metadata and prior record values. The reviewed changes reject unknown top-level journal fields and unknown version-2 envelope fields. The final scan uses the target key alone. The target-only qualification deployment omits the retired AES module and asserts that the fresh browser page made zero attempts to fetch it. The AES-only reverse deployment excludes the alternate implementation. The focused envelope, journal and record tests passed 16/16.
 
 Review of the offline provisioning fixture led to separating trusted enrollment material from the delivery object. The receiver now uses the independently supplied signer key when a second valid signer sends the same claimed issuer, identities and data. Independently rerunning the browser fixture on the revision above passed 26/26 on each of Chromium 151.0.7922.34, Firefox 153.0 and Linux WebKit 26.5. Each engine authenticated the RFC 9980 message, rejected the alternate signer and reopened the retained encrypted receipt after disconnect. Each reported unavailable native ML-KEM operations and used the pinned qualification WASM for OpenPGP. These runs exercise application-selected trust anchors. Deployment-specific identity, custody and snapshot freshness require separate evidence.
+
+## Managed vault operations and transitions
+
+A separate local run executed all 149 native migration scenarios on each of chromium 151.0.7922.34, firefox 153.0, webkit 26.5, using Linux x86-64, Node 26.7.0, the installed CLI fixture and the pinned v1 compatibility engine. All 447 passed with zero failures and skips. The source archive was `f8ecf892d07c91649a29d3d686acbb71757cfcfe`. These figures are one observation per workload under shared workstation load. The multi-sample comparison above provides the ordinary AES regression measurement.
+
+The managed vault contained 32 whole-record-encrypted rows of 16,384 ASCII characters. Each CRUD column is elapsed milliseconds for 32 sequential operations. Unlock includes authentication of the ready registration. Reads checked every private field.
+
+| Engine | Suite | Unlock | Create | Read | Update | Delete |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| chromium | A256GCM | 30 | 106 | 136 | 144 | 64 |
+| chromium | XChaCha20-Poly1305 | 14 | 100 | 104 | 123 | 80 |
+| firefox | A256GCM | 22 | 98 | 280 | 198 | 103 |
+| firefox | XChaCha20-Poly1305 | 69 | 135 | 200 | 152 | 209 |
+| webkit | A256GCM | 24 | 84 | 168 | 120 | 50 |
+| webkit | XChaCha20-Poly1305 | 13 | 63 | 138 | 88 | 63 |
+
+Exclusive rotation used native batches of eight. Each transition converted and verified 32 application rows. Verification timing includes atomic finalization and target-only reauthorization. Phases and totals are rounded independently, in milliseconds.
+
+| Engine | Source → target | Admission | Conversion | Verify and finalize | Total |
+| --- | --- | ---: | ---: | ---: | ---: |
+| chromium | A256GCM → XChaCha20-Poly1305 | 17 | 98 | 47 | 162 |
+| chromium | XChaCha20-Poly1305 → A256GCM | 5 | 88 | 102 | 195 |
+| chromium | A256GCM → A256GCM | 10 | 77 | 73 | 161 |
+| firefox | A256GCM → XChaCha20-Poly1305 | 19 | 208 | 155 | 382 |
+| firefox | XChaCha20-Poly1305 → A256GCM | 89 | 112 | 153 | 354 |
+| firefox | A256GCM → A256GCM | 22 | 128 | 119 | 269 |
+| webkit | A256GCM → XChaCha20-Poly1305 | 10 | 47 | 42 | 99 |
+| webkit | XChaCha20-Poly1305 → A256GCM | 10 | 77 | 48 | 135 |
+| webkit | A256GCM → A256GCM | 5 | 32 | 37 | 74 |
+
+For both suites, 525,120 private JSON bytes produced 525,632 ciphertext-and-tag bytes across the updated rows. The 32 AES envelopes also contained 384 nonce bytes. The alternate envelopes contained 768 nonce bytes and 576 ASCII bytes of explicit suite IDs. Index pages, structured-clone metadata, key IDs and filesystem overhead are outside those byte counts. Run `tests/migrations/run.mjs` with the CLI fixture and inspect the `metrics` field of the managed suite measurement in its JSON report.
