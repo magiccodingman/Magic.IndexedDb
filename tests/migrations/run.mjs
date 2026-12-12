@@ -1815,7 +1815,7 @@ test('indexed first and last start their requests inside the native read transac
 registerProtectedEngineTests({ test, schema, bundle, copy, inspect, read, loadPage, recoveryPackage,
     appendRevision, jsonAsset, assets, cliFixture, getOrigin: () => origin });
 registerProtectedRegistrationTests({ test, schema, bundle, jsonAsset, copy, registrationStore, inspect, appendRevision, assets });
-const expectedScenarioCount = (cliFixture ? 148 : 144) + (process.env.MAGIC_ROTATION_BENCHMARK === "1" ? 9 : 0);
+const expectedScenarioCount = (cliFixture ? 149 : 145) + (process.env.MAGIC_ROTATION_BENCHMARK === "1" ? 9 : 0);
 assert.equal(tests.length, expectedScenarioCount, 'Unexpected migration scenario count.');
 
 if (listOnly) {

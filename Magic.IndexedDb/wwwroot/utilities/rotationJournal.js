@@ -39,7 +39,7 @@ function validateState(state) {
     if (state.version === 2 && (!validSuiteId(state.sourceSuite) || !validSuiteId(state.targetSuite) ||
         state.sourceSuite !== state.targetSuite && state.mode !== "exclusive" ||
         !Array.isArray(state.priorSuites) || state.priorSuites.length !== state.priorKeyIds.length ||
-        !state.priorSuites.every(validSuiteId) || state.priorSuites.at(-1) !== state.sourceSuite)) throw invalidJournal();
+        state.priorSuites[0] !== aes256GcmSuite || !state.priorSuites.every(validSuiteId) || state.priorSuites.at(-1) !== state.sourceSuite)) throw invalidJournal();
 }
 
 function context(vault, member) {

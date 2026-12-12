@@ -1,5 +1,5 @@
 import { decryptValue, encryptValue, encryptionSuiteOf } from "./encryptionEnvelope.js";
-import { parsePolicyDocument, serializePolicyDocument } from "./encryptionPolicyDocument.js";
+import { activePolicySuite, parsePolicyDocument, serializePolicyDocument } from "./encryptionPolicyDocument.js";
 
 export const encryptionMetadataStore = "__magic_encryption";
 export const encryptionMetadataKey = "policy";
@@ -33,6 +33,9 @@ export async function verifyEncryptionPolicy(db, {
     let saved = await metadata.get(encryptionMetadataKey);
 
     if (saved === undefined && initialize) {
+        if (encryptionSuiteOf(key) !== activePolicySuite(null)) {
+            throw new Error("MAGIC_ENCRYPTION_SUITE_UNSUPPORTED: Initial protection requires the released AES-256-GCM suite.");
+        }
         const proposed = await encryptValue(expected, key, keyId, context);
         const stores = db.tables.filter(table => table.name !== encryptionMetadataStore);
 
@@ -69,7 +72,7 @@ export async function verifyEncryptionPolicy(db, {
     signal?.throwIfAborted();
     const policy = parsePolicyDocument(actual, keyId);
     if (!policy || policy.fingerprint !== policyFingerprint || policy.lineage !== null && !allowRotated ||
-        policy.lineage?.suites && policy.lineage.suites.at(-1) !== encryptionSuiteOf(key)) {
+        activePolicySuite(policy.lineage) !== encryptionSuiteOf(key)) {
         throw new Error("MAGIC_ENCRYPTION_POLICY_MISMATCH: Magic encryption storage policy does not match the persisted policy.");
     }
     return saved;

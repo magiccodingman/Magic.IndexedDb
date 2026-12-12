@@ -62,14 +62,14 @@ test('admission rejects two non-extractable references to the same key material'
 });
 
 test('suite-aware progress requires the exact trusted key suites and retains retired identifiers without loading them', async () => {
-    const priorKeyIds = ['retired-key', 'old'];
+    const priorKeyIds = ['origin', 'retired-key', 'old'];
     const suiteState = { ...state, version: 2, sourceSuite: 'A256GCM', targetSuite: 'A256GCM', priorKeyIds,
-        priorSuites: ['RetiredFixtureSuite', 'A256GCM'] };
+        priorSuites: ['A256GCM', 'RetiredFixtureSuite', 'A256GCM'] };
     const doc = await sealRotationJournal(suiteState, keys, vault, lease);
     assert.deepEqual(await verifyRotationJournal(doc, keys, vault, lease), suiteState);
     await assert.rejects(verifyRotationJournal({ ...doc, unsupported: 1 }, keys, vault, lease), /STATE_INVALID/);
     for (const change of [{ targetSuite: 'OtherSuite' }, { sourceSuite: 'OtherSuite' },
-        { priorSuites: ['OtherSuite', 'A256GCM'] }, { priorSuites: ['RetiredFixtureSuite'] }, { version: 1 }]) {
+        { priorSuites: ['A256GCM', 'OtherSuite', 'A256GCM'] }, { priorSuites: ['RetiredFixtureSuite'] }, { version: 1 }]) {
         await assert.rejects(verifyRotationJournal({ ...doc, state: { ...suiteState, ...change } }, keys, vault, lease), /STATE_INVALID/);
     }
 });
@@ -77,7 +77,7 @@ test('suite-aware progress requires the exact trusted key suites and retains ret
 test('suite lineage format and policy snapshot comparison reject downgrade and suite substitutions', async () => {
     const { serializePolicyDocument, parsePolicyDocument } = await import('../../Magic.IndexedDb/wwwroot/utilities/encryptionPolicyDocument.js');
     const { equalEnvelope } = await import('../../Magic.IndexedDb/wwwroot/utilities/encryptionPolicy.js');
-    const lineage = { generations: ['a', 'b'], suites: ['FormerSuite', 'A256GCM'],
+    const lineage = { generations: ['origin', 'a', 'b'], suites: ['A256GCM', 'FormerSuite', 'A256GCM'],
         completed: { rotationId: 'attempt', converted: 4, verified: 4 } };
     const policy = serializePolicyDocument('schema', lineage);
     assert.equal(JSON.parse(policy)[1], 3);

@@ -65,8 +65,10 @@ Finalization persists policy document v3 with an ordered array of suite IDs
 parallel to generation IDs. Migration fences carrying this lineage also use
 policy-fence format v3. Future same-suite rotations preserve the complete
 lineage. The schema migration journal retains its existing format. Reading a
-retired suite ID in history never loads its implementation. Existing vaults with
-ordinary v1/v2 policies continue on their released formats until a suite
+retired suite ID in history never loads its implementation. Fresh provisioning and initial enrollment require the original AES suite.
+Policy documents or pre-suite migration fences authenticated by any other
+algorithm are rejected. Every suite-aware lineage begins with this AES origin.
+Existing vaults with ordinary v1/v2 policies continue on their released formats until a suite
 transition. A completed reverse transition to AES retains policy document v3,
 so old software cannot drop the history just because it supports the active
 record cipher again.

@@ -477,6 +477,7 @@ async function authenticateSnapshot(options, snapshot, schema) {
             "MAGDB_AUTHORIZATION_REQUIRED", "Explicit initialization is required to establish an authenticated database; protected existing data requires its original policy.");
         requireCondition(!snapshot?.state || snapshot.state.status === "ready", "MAGDB_PROTECTION_STATE_INVALID",
             "Finish an unauthenticated migration before establishing protection.");
+        options.protection.assertEnrollmentSupported();
     }
     options.protectionSnapshot = { policy: snapshot?.protectionPolicy ?? null, seal: snapshot?.protectionState ?? null };
     checkAuthorization(options);

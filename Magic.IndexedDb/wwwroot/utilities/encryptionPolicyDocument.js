@@ -1,3 +1,5 @@
+import { aes256GcmSuite } from "./encryptionEnvelope.js";
+
 // The legacy format remains stable. Managed vaults only use version 2 after
 // rotation has authenticated the first complete generation history.
 const label = "Magic.IndexedDb/policy";
@@ -8,6 +10,10 @@ export function validSuiteId(value) {
     return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(value);
 }
 
+export function activePolicySuite(lineage) {
+    return lineage?.suites?.at(-1) ?? aes256GcmSuite;
+}
+
 export function validLineage(value, keyId) {
     return value && Object.getPrototypeOf(value) === Object.prototype &&
         Object.keys(value).length === (Object.hasOwn(value, "suites") ? 3 : 2) &&
@@ -16,7 +22,7 @@ export function validLineage(value, keyId) {
         new Set(value.generations).size === value.generations.length &&
         value.generations.at(-1) === keyId &&
         (!Object.hasOwn(value, "suites") || Array.isArray(value.suites) &&
-            value.suites.length === value.generations.length && value.suites.every(validSuiteId)) &&
+            value.suites.length === value.generations.length && value.suites[0] === aes256GcmSuite && value.suites.every(validSuiteId)) &&
         value.completed && Object.getPrototypeOf(value.completed) === Object.prototype &&
         Object.keys(value.completed).length === 3 &&
         typeof value.completed.rotationId === "string" && value.completed.rotationId.length > 0 &&

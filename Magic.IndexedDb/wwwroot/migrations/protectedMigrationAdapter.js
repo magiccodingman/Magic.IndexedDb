@@ -3,7 +3,7 @@ import { openRecord, sealRecord } from "../utilities/encryptionRecord.js";
 import { encryptionMetadataStore, encryptionMetadataKey } from "../utilities/encryptionPolicy.js";
 import { portableProtectionPolicy, matchesProtectionFingerprint } from "../utilities/protectionPolicy.js";
 import { canonicalJson, metadataStore, MigrationError } from "./protocol.js";
-import { parsePolicyDocument, serializePolicyDocument, validLineage } from "../utilities/encryptionPolicyDocument.js";
+import { activePolicySuite, parsePolicyDocument, serializePolicyDocument, validLineage } from "../utilities/encryptionPolicyDocument.js";
 
 export const protectedStateKey = "migration-state";
 export const recoveryEvidenceKey = id => "recovery:" + id;
@@ -113,6 +113,11 @@ export async function createProtectedMigrationAdapter(options) {
         return envelope;
     };
     let lineage = null;
+    const suite = encryptionSuiteOf(key);
+    const assertPolicySuite = history => {
+        if (activePolicySuite(history) !== suite)
+            throw error("MAGDB_PROTECTION_POLICY_MISMATCH", "The data-encryption suite differs from the authenticated policy history.");
+    };
     const fenceValue = (binding, history = lineage) => canonicalJson(history === null
         ? ["Magic.IndexedDb/migration-fence", 1, binding]
         : ["Magic.IndexedDb/migration-fence", history.suites ? 3 : 2, binding, history]);
@@ -129,13 +134,14 @@ export async function createProtectedMigrationAdapter(options) {
     }
     const adapter = Object.freeze({
         name, account, keyId, signal, assertCurrent,
+        assertEnrollmentSupported: () => assertPolicySuite(null),
         fingerprint: schema => portableProtectionPolicy(schema).policyFingerprint,
         async verifyPolicy(envelope, schema, { legacyOnly = false } = {}) {
             const value = await decrypt(envelope, context(encryptionMetadataKey), "MAGDB_AUTHORIZATION_REJECTED");
             const parsed = parsePolicyDocument(value, keyId);
-            if (!parsed || !matchesProtectionFingerprint(parsed.fingerprint, schema) ||
-                parsed.lineage?.suites && parsed.lineage.suites.at(-1) !== encryptionSuiteOf(key))
+            if (!parsed || !matchesProtectionFingerprint(parsed.fingerprint, schema))
                 throw error("MAGDB_PROTECTION_POLICY_MISMATCH", "The authenticated protection policy differs from the installed model.");
+            assertPolicySuite(parsed.lineage);
             // A valid managed sentinel is evidence that authenticated history
             // already existed. Removing its journal/proof must never turn it
             // back into an adoptable legacy vault and replay old transforms.
@@ -151,22 +157,27 @@ export async function createProtectedMigrationAdapter(options) {
         },
         get keyLineage() { return structuredClone(lineage); },
         createPolicy(schema) {
+            assertPolicySuite(lineage);
             const fingerprint = portableProtectionPolicy(schema).policyFingerprint;
             return encrypt(serializePolicyDocument(fingerprint, lineage), context(encryptionMetadataKey));
         },
-        createFence: binding => encrypt(fenceValue(binding), context(encryptionMetadataKey)),
+        createFence(binding) {
+            assertPolicySuite(lineage);
+            return encrypt(fenceValue(binding), context(encryptionMetadataKey));
+        },
         async authenticateFence(envelope, binding) {
             const actual = await decrypt(envelope, context(encryptionMetadataKey), "MAGDB_AUTHORIZATION_REJECTED");
             if (actual === fenceValue(binding, null)) {
+                assertPolicySuite(null);
                 lineage = null;
                 return;
             }
             let parsed;
             try { parsed = JSON.parse(actual); } catch { /* redacted below */ }
             const history = Array.isArray(parsed) && parsed.length === 4 && validLineage(parsed[3], keyId) ? parsed[3] : null;
-            if (!history || history.suites && history.suites.at(-1) !== encryptionSuiteOf(key) ||
-                actual !== fenceValue(binding, history))
+            if (!history || actual !== fenceValue(binding, history))
                 throw error("MAGDB_PROTECTION_STATE_INVALID", "The authenticated migration fence does not match the interrupted edge.");
+            assertPolicySuite(history);
             lineage = history;
         },
         sealState: state => encrypt(stateValue(state), context(protectedStateKey)),

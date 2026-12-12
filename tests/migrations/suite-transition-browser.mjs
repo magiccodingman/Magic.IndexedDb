@@ -67,6 +67,82 @@ function snapshot(page, evidenceKey) {
 }
 
 export function registerSuiteTransitionTests({ test, model, seed, rows, planFor, recoveryPackage, run, loadPage, assets, appendRevision, jsonAsset }) {
+    test('pre-suite policies require AES for fresh creation, enrollment and authenticated history', async ({ page }) => {
+        const schema = model({ encryptedFields: ['name'] });
+        const result = await page.evaluate(async schema => {
+            const base = '/agility/engine';
+            const api = await import(base + '/magicDB.js');
+            const engine = await import(base + '/migrations/migrationEngine.js');
+            const { createProtectedMigrationAdapter } = await import(base + '/migrations/protectedMigrationAdapter.js');
+            const { encryptValue } = await import(base + '/utilities/encryptionEnvelope.js');
+            const { serializePolicyDocument } = await import(base + '/utilities/encryptionPolicyDocument.js');
+            const { portableProtectionPolicy } = await import(base + '/utilities/protectionPolicy.js');
+            const { canonicalJson } = await import(base + '/migrations/protocol.js');
+            const { importQualificationKey } = await import('/qualification/qualification-cipher.mjs');
+            const alternate = importQualificationKey(new Uint8Array(32).fill(61));
+            const account = 'scope', keyId = 'generation';
+            const protection = name => createProtectedMigrationAdapter({ name, account, keyId, key: alternate });
+            const rejection = async action => {
+                try { await action(); } catch (error) { return error.code ?? error.message.split(':')[0]; }
+                throw new Error('The operation unexpectedly accepted the alternate key.');
+            };
+
+            const fresh = 'fresh-policy';
+            const adapter = await protection(fresh);
+            const freshCode = await rejection(() => engine.ensureDatabase({ name: fresh, schema, protection: adapter, initialize: true }));
+            const freshSnapshot = await engine.inspectDatabase(fresh);
+
+            const enrolled = 'plain-enrollment';
+            const plain = structuredClone(schema);
+            delete plain.stores[0].encryptedFields;
+            plain.requiredCapabilities = [];
+            await engine.ensureDatabase({ name: enrolled, schema: plain });
+            await writeRows(enrolled, [{ id: 1, name: 'retained' }]);
+            const before = await engine.inspectDatabase(enrolled);
+            const enrollAdapter = await protection(enrolled);
+            const enrollCode = await rejection(() => engine.ensureDatabase({ name: enrolled, schema: plain,
+                protection: enrollAdapter, initialize: true }));
+            const after = await engine.inspectDatabase(enrolled);
+            const retained = await readRows(enrolled);
+
+            const legacy = '__magic_protected__:legacy-suite-policy';
+            await api.createDb({ name: legacy, encryption: { account }, storeSchemas: [{ tableName: 'clients',
+                columnNamesInCompoundKey: ['id'], primaryKeyAuto: false, indexes: [], uniqueIndexes: [], columnNamesInCompoundIndex: [],
+                encryptedFields: ['name'] }] });
+            const legacyCode = await rejection(() => api.unlockProtectedDatabase(legacy, keyId, alternate, true));
+            const db = await openRaw(legacy);
+            const entries = await request(db.transaction('__magic_encryption').objectStore('__magic_encryption').count());
+            db.close();
+            api.releaseProtectedDatabase(legacy);
+
+            // These syntactically valid policies are genuinely authenticated
+            // with the alternate key. Their plaintext versions imply AES.
+            const binding = { migrationId: 'next', revision: 1 };
+            const history = { generations: ['older', keyId], completed: { rotationId: 'attempt', verified: 0, converted: 0 } };
+            const location = { database: fresh, account, store: '__magic_encryption', primaryKey: 'policy', member: null };
+            const profile = portableProtectionPolicy(schema).policyFingerprint;
+            const policyCodes = [], fenceCodes = [];
+            for (const old of [null, history]) {
+                const policy = await encryptValue(serializePolicyDocument(profile, old), alternate, keyId, location);
+                policyCodes.push(await rejection(() => adapter.verifyPolicy(policy, schema)));
+                const value = old ? ['Magic.IndexedDb/migration-fence', 2, binding, old] : ['Magic.IndexedDb/migration-fence', 1, binding];
+                const seal = await encryptValue(canonicalJson(value), alternate, keyId, location);
+                fenceCodes.push(await rejection(() => adapter.authenticateFence(seal, binding)));
+            }
+            return { freshCode, freshSnapshot, enrollCode, before, after, retained, legacyCode, entries, policyCodes, fenceCodes };
+        }, schema);
+        const mismatch = 'MAGDB_PROTECTION_POLICY_MISMATCH';
+        assert.equal(result.freshCode, mismatch);
+        assert.equal(result.freshSnapshot, null);
+        assert.equal(result.enrollCode, mismatch);
+        assert.deepEqual(result.after, result.before);
+        assert.deepEqual(result.retained, [{ id: 1, name: 'retained' }]);
+        assert.equal(result.legacyCode, 'MAGIC_ENCRYPTION_SUITE_UNSUPPORTED');
+        assert.equal(result.entries, 0);
+        assert.deepEqual(result.policyCodes, [mismatch, mismatch]);
+        assert.deepEqual(result.fenceCodes, [mismatch, mismatch]);
+    });
+
     for (const layout of ['fields', 'record']) {
         test(`authenticated ${layout} suite transition resumes, retires and explicitly reverses after recovery`, async ({ page, context }) => {
             const policy = layout === 'fields' ? { encryptedFields: ['name'] } : { exposedFields: ['id'] };
