@@ -81,6 +81,19 @@ public sealed class ProtectedMigrationFactoryTests
     }
 
     [TestMethod]
+    public void OrdinaryRotationStatusPreservesReleasedPositionalValueSemantics()
+    {
+        var original = new MagicKeyRotationStatus(MagicKeyRotationPhase.Completed, "rotation", "old", "new",
+            null, false, 3, 3, true, true, true);
+        var explicitAes = original with { SourceSuite = "A256GCM", TargetSuite = "A256GCM" };
+        Assert.AreEqual(original, explicitAes);
+        Assert.AreEqual(original.GetHashCode(), explicitAes.GetHashCode());
+        Assert.AreEqual("A256GCM", original.SourceSuite);
+        Assert.IsNull((original with { SourceKeyId = null }).SourceSuite);
+        Assert.AreNotEqual(original, explicitAes with { TargetSuite = "XChaCha20-Poly1305" });
+    }
+
+    [TestMethod]
     public async Task IncompleteSuiteAuthorizationFailsBeforeContactingProviderOrBrowser()
     {
         var browser = new Browser();

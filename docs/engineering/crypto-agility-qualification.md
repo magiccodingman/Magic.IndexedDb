@@ -51,3 +51,9 @@ Both the Linux full-trim and AOT tests on checkpoint b19472a passed Chromium 151
 The [resource report](crypto-agility-resources.md) records timings, retained-memory methodology and independent checks. The [provider guide](../guides/post-quantum-provisioning.md) distinguishes hybrid TLS with classical certificate authentication from signed hybrid OpenPGP delivery, covers versioning of KDF and wrapping policies, and identifies the independent-audit and device-custody prerequisites for production. Suite conversion, ordinary key rotation, unlock and CRUD measurements are also present in the native browser JSON artifacts. Every released-upgrade report identifies package, source, build mode, engine and platform.
 
 [Review and live checks for PR 166](https://github.com/magiccodingman/Magic.IndexedDb/pull/166/checks)
+
+### Final review regressions
+
+The grant exhaustion scenario spends the source share after one committed conversion batch. Repeating the attempt must leave the application stores, policy and progress records byte-for-byte unchanged with retirement unavailable. Reauthorization using a separately preissued source grant resumes the same rotation ID and reaches target-only verification.
+
+The typed status regression compares a value constructed using the released positional constructor with an explicitly labeled ordinary AES status. They must compare equal and have equal hash codes. Alternative-suite status remains distinguishable. These checks run alongside the original API baseline and published application.
