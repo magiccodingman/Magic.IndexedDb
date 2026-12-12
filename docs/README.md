@@ -60,6 +60,8 @@ Start with the four pages below. The guides and reference pages are there when y
 - [Testing Magic IndexedDB](contributing/testing.md)
 - [Query planner diagnostics](contributing/query-planner-diagnostics.md)
 - [Bound AES-GCM invocation allowances](guides/aes-invocation-allowances.md)
+- [Authenticated post-quantum key provisioning](guides/post-quantum-provisioning.md)
+- [Encryption resource measurements](engineering/crypto-agility-resources.md)
 - [Cryptographic agility qualification](engineering/crypto-agility-qualification.md)
 - [Migration testing and release acceptance](contributing/migration-testing.md)
 - [Version 3 implementation handoff](engineering/v3-handoff.md)
