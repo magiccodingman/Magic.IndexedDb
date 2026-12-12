@@ -55,8 +55,8 @@ const server = createServer(async (request, response) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = 'http://127.0.0.1:' + server.address().port;
 
-async function snapshot(page, name, encryptedMember = null) {
-    return page.evaluate(async ({ databaseName, encryptedMember }) => {
+async function snapshot(page, name, encryptedMember = null, encryptedStore = 'records') {
+    return page.evaluate(async ({ databaseName, encryptedMember, encryptedStore }) => {
         const result = request => new Promise((resolve, reject) => {
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
@@ -74,14 +74,14 @@ async function snapshot(page, name, encryptedMember = null) {
                     return { name, keyPath: index.keyPath, unique: index.unique, multiEntry: index.multiEntry };
                 });
                 const [keys, rows] = await Promise.all([result(store.getAllKeys()), result(store.getAll())]);
-                const ciphertext = encryptedMember && name === 'records' ? rows.map(row =>
+                const ciphertext = encryptedMember && name === encryptedStore ? rows.map(row =>
                     row[encryptedMember]?.ciphertext instanceof ArrayBuffer && row[encryptedMember].ciphertext.byteLength > 0) : null;
                 return [name, { keyPath: store.keyPath, autoIncrement: store.autoIncrement, indexes, keys, rows,
                     ...(ciphertext && { ciphertext }) }];
             });
             return { version: db.version, data: Object.fromEntries(await Promise.all(entries)) };
         } finally { db.close(); }
-    }, { databaseName: name, encryptedMember });
+    }, { databaseName: name, encryptedMember, encryptedStore });
 }
 
 async function nextAuditKey(page, name) {
@@ -303,9 +303,10 @@ try {
         const name = '__magic_protected__:published-rotation-fixture';
         const inspector = await context.newPage();
         await inspector.goto(origin + '/releases/rotation/rotation-wasm/manifest.json');
-        const records = async () => (await snapshot(inspector, name, '__magic_record')).data['rotation-records'];
+        const records = async () => (await snapshot(inspector, name, '__magic_record', 'rotation-records')).data['rotation-records'];
         const before = await records();
         assert.deepEqual(before.keys, [1, 2, 3]);
+        assert.deepEqual(before.ciphertext, [true, true, true]);
         assert.ok(before.rows.every(row => row.__magic_record.version === 1 && !Object.hasOwn(row, 'Secret')));
         qualifySuite = true;
         try { await load(context, '?suite-transition'); }
@@ -313,10 +314,15 @@ try {
         await checkReleasedWriters();
         const after = await records();
         assert.deepEqual(after.keys, before.keys);
+        assert.deepEqual(after.ciphertext, [true, true, true]);
         assert.deepEqual(after.indexes, before.indexes);
         assert.ok(after.rows.every(row => row.__magic_record.version === 2 &&
             row.__magic_record.suite === 'XChaCha20-Poly1305' && !Object.hasOwn(row, 'Secret')));
         result.seededBy = 'Public Magic.IndexedDb 4.2.0';
+        result.archiveSha256 = createHash('sha256').update(await readFile(
+            path.join(directory, 'published/released-4.2.0/Magic.IndexedDb.4.2.0.nupkg'))).digest('hex');
+        result.recordsPreserved = after.keys.length;
+        result.releasedWritersFenced = ['window', 'dedicated-worker'];
     });
 
     await runCase('atomic-protected-batches-in-two-tabs', async context => {
