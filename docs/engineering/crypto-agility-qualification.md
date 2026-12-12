@@ -5,15 +5,15 @@ Working checklist based on master 293a58995c9a24d60ed287df22bc397c68a1b9f7. Item
 | Workstream | Acceptance evidence required | State |
 | --- | --- | --- |
 | Envelope compatibility | Released v1 bytes authenticated unchanged, unknown or substituted suite rejected, independent AEAD vectors | Implemented, interoperability tests passing locally |
-| Algorithm transition | Ordered authorization, fresh independent keys, exclusive admission, both directions, atomic checkpoints, separate source/target verification | Implemented, native qualification in progress |
+| Algorithm transition | Ordered authorization, fresh independent keys, exclusive admission, both directions, atomic checkpoints, separate source/target verification | Implemented; browser gates cover forward, reverse, later schema revision and retired-module absence |
 | Retained state | Convert fields, records, policy, proofs, audit and recovery evidence. Resume after interruptions. Reopen with retired implementation absent | Implemented; native fixture exercises both directions |
-| Client compatibility | Historical vault, running old tab and worker rejected; released public ordinary path unaffected | Signed 4.2.0 archive verified; Linux trimmed fixture passed all three engines |
-| Key lifecycle | Document random generation, non-exportable keys, independent derivation/wrap/provision/authenticate/recover boundaries and backup limits | Open |
+| Client compatibility | Historical vault, running old tab and worker rejected; released public ordinary path unaffected | Signed 4.2.0 archive verified; Linux full-trim and AOT fixtures passed all three engines |
+| Key lifecycle | Document random generation, non-exportable keys, independent derivation/wrap/provision/authenticate/recover boundaries and backup limits | Provider guide specifies all six responsibilities and backup/restore assumptions |
 | AES-GCM usage | Review nonce generation and invocation budget across every writer, shared key and restored copy; specify enforceable scope | Optional strict origin-wide grant implemented; provider owns cross-device accounting |
-| Key delivery | Review authenticated ML-KEM-1024 and hybrid protocols; qualify interop or record specific external blockers. Explicit capability failure | Hybrid TLS and OpenPGP interoperability in qualification |
-| Published application | Chromium, Firefox, Linux/macOS WebKit, trimming and AOT, real package assets, unchanged public API | Open |
-| Performance | Separate provisioning, unlock, CRUD, key rotation, cross-suite transition, memory and storage measurements | Open |
-| Independent review | Architecture, cryptography, migration/recovery, platform compatibility, security, regression retest; record dispositions | Open |
+| Key delivery | Review authenticated ML-KEM-1024 and hybrid protocols; qualify interop or record specific external blockers. Explicit capability failure | Go/OpenSSL hybrid TLS and independent signed Go-to-WASM delivery exercised; see production boundaries below |
+| Published application | Chromium, Firefox, Linux/macOS WebKit, trimming and AOT, real package assets, existing public APIs preserved | Six local package smoke cases passed; CI reports all four browser/OS configurations |
+| Performance | Separate provisioning, unlock, CRUD, key rotation, cross-suite transition, memory and storage measurements | Measured; timing and Chromium retained-memory methodology in the resource report |
+| Independent review | Architecture, cryptography, migration/recovery, platform compatibility, security, regression retest; record dispositions | Independent findings and regression evidence below; latest hosted evidence on the PR |
 
 ## AES-GCM invocation accounting
 
@@ -31,7 +31,7 @@ The C# baseline retains its existing positional constructors and interfaces. Sui
 
 The released vault fixture downloads the official 4.2.0 archive from the public NuGet feed, verifies SHA-256 `e9656caa4274e3a5a3b671574edd8955a79c94626965d4bf3b783db68667db5b`, and uses its static modules to initialize the managed database. Both its tab and its dedicated worker read an encrypted row before the transition. After the candidate's public typed C# API converts the vault and reopens with the target key, each old client attempts a write. The fixture checks rejection and unchanged keys and indexes. Separate native scenarios exercise interruptions, retained authenticated recovery evidence and reopening without the source-suite module.
 
-The Linux full-trim test on checkpoint b19472a passed Chromium 151.0.7922.34, Firefox 153.0 and WebKit 26.5. The isolated build used .NET SDK 11.0.100 and the published 4.2.0 archive for the writer. The qualification server replaced only the candidate's static suite catalog for the two-cipher test; ordinary package tests load its production catalog.
+Both the Linux full-trim and AOT tests on checkpoint b19472a passed Chromium 151.0.7922.34, Firefox 153.0 and WebKit 26.5. The isolated build used .NET SDK 11.0.100 and the published 4.2.0 archive for the writer. The qualification server replaced only the candidate's static suite catalog for the two-cipher test; ordinary package tests load its production catalog.
 
 ### Review dispositions to date
 
@@ -39,3 +39,13 @@ The Linux full-trim test on checkpoint b19472a passed Chromium 151.0.7922.34, Fi
 - A Firefox fixture initially propagated its intentionally rejected duplicate grant across the Playwright boundary. The fixture now catches that error in the originating page and checks the precise diagnostic while the suite still treats unrelated page errors as failures.
 - Offline local authentication detects changes to the current policy, evidence and transition state. Detecting wholesale replay of an earlier authentic backup needs an external freshness record or an explicit recovery policy.
 - Independent review identified the need to budget source proofs during retirement. The provider guide now covers both passes, retries and outstanding reservations and exposes a conservative unreserved-invocations getter.
+
+- Two missing documentation-index links initially failed hosted core validation. The index now links both pages, and the full local documentation/API suite passed again.
+- Independent provisioning review required issuer trust to come from separate enrollment state. The fixture now verifies this with a same-strength substitute signer, plus offline reauthentication of a stored encrypted receipt.
+- Fresh and legacy enrollment now reject a non-AES origin before creating authenticated state. Suite-aware histories retain an AES origin even when reopening with a catalog that omits the retired AES implementation.
+
+## Evidence and production boundaries
+
+The [resource report](crypto-agility-resources.md) records timings, retained-memory methodology and independent checks. The [provider guide](../guides/post-quantum-provisioning.md) distinguishes hybrid TLS with classical certificate authentication from signed hybrid OpenPGP delivery, covers versioning of KDF and wrapping policies, and identifies the independent-audit and device-custody prerequisites for production. Suite conversion, ordinary key rotation, unlock and CRUD measurements are also present in the native browser JSON artifacts. Every released-upgrade report identifies package, source, build mode, engine and platform.
+
+[Review and live checks for PR 166](https://github.com/magiccodingman/Magic.IndexedDb/pull/166/checks)
